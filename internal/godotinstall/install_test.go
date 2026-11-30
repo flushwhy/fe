@@ -2,8 +2,13 @@ package godotinstall
 
 import (
 	"archive/zip"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -24,10 +29,10 @@ func TestReleaseTag(t *testing.T) {
 func TestAssetFor(t *testing.T) {
 	tests := []struct {
 		version string
-		major int
-		goos string
-		goarch string
-		want string
+		major   int
+		goos    string
+		goarch  string
+		want    string
 	}{
 		{"4.3-stable", 4, "linux", "amd64", "Godot_v4.3-stable_linux.x86_64.zip"},
 		{"4.3-stable", 4, "darwin", "arm64", "Godot_v4.3-stable_macos.universal.zip"},
@@ -171,5 +176,120 @@ func TestExtractArchiveRejectsNonPortableNames(t *testing.T) {
 				t.Fatalf("archive entry %q should be rejected", name)
 			}
 		})
+	}
+}
+
+func TestParseSHA256Digest(t *testing.T) {
+	data := []byte("Godot release archive")
+	sum := sha256.Sum256(data)
+	digest := "sha256:" + hex.EncodeToString(sum[:])
+
+	got, err := parseSHA256Digest(digest)
+	if err != nil {
+		t.Fatalf("parse valid digest: %v", err)
+	}
+	if !equalBytes(got, sum[:]) {
+		t.Fatalf("parsed digest %x, want %x", got, sum)
+	}
+	for _, invalid := range []string{"", "sha1:" + strings.Repeat("0", 40), "sha256:bad", "sha256:" + strings.Repeat("g", 64)} {
+		if _, err := parseSHA256Digest(invalid); err == nil {
+			t.Errorf("accepted invalid digest %q", invalid)
+		}
+	}
+}
+
+func TestParseSHA512Manifest(t *testing.T) {
+	want := strings.Repeat("a", 128)
+	manifest := want + "  Godot_v4.3-stable_win64.exe.zip\n" + strings.Repeat("b", 128) + " *other.zip\n"
+
+	got, err := parseSHA512Manifest(manifest, "Godot_v4.3-stable_win64.exe.zip")
+	if err != nil {
+		t.Fatalf("parse manifest: %v", err)
+	}
+	if hex.EncodeToString(got) != want {
+		t.Fatalf("parsed digest %x, want %s", got, want)
+	}
+	if _, err := parseSHA512Manifest(manifest, "missing.zip"); err == nil {
+		t.Fatal("accepted a manifest without the requested asset")
+	}
+	if _, err := parseSHA512Manifest("bad  Godot_v4.3-stable_win64.exe.zip\n", "Godot_v4.3-stable_win64.exe.zip"); err == nil {
+		t.Fatal("accepted a malformed digest")
+	}
+}
+
+func equalBytes(a, b []byte) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func TestVerifyArchiveDigest(t *testing.T) {
+	actual := []byte("downloaded archive")
+	if err := verifyArchiveDigest(actual, actual); err != nil {
+		t.Fatalf("matching digest rejected: %v", err)
+	}
+	if err := verifyArchiveDigest(actual, []byte("different archive")); err == nil {
+		t.Fatal("mismatched digest was accepted")
+	}
+	if err := verifyArchiveDigest(actual, actual[:len(actual)-1]); err == nil {
+		t.Fatal("digest with incorrect length was accepted")
+	}
+}
+
+type checksumRoundTripper func(*http.Request) (*http.Response, error)
+
+func (fn checksumRoundTripper) RoundTrip(request *http.Request) (*http.Response, error) {
+	return fn(request)
+}
+
+func TestArchiveChecksumUsesSHA512ManifestFallback(t *testing.T) {
+	assetName := "Godot_v4.3-stable_win64.exe.zip"
+	want := strings.Repeat("c", 128)
+	manifest := want + "  " + assetName + "\n"
+	client := &http.Client{
+		Transport: checksumRoundTripper(func(request *http.Request) (*http.Response, error) {
+			if request.URL.Host != "github.com" || !strings.HasSuffix(request.URL.Path, "/SHA512-SUMS.txt") {
+				t.Fatalf("unexpected checksum request URL: %s", request.URL)
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(manifest)),
+				Header:     make(http.Header),
+				Request:    request,
+			}, nil
+		}),
+	}
+	assets := []releaseAsset{{
+		Name: "SHA512-SUMS.txt",
+		URL:  "https://github.com/godotengine/godot-builds/releases/download/4.3-stable/SHA512-SUMS.txt",
+	}}
+	hasher, expected, err := archiveChecksum(client, assets, assetName)
+	if err != nil {
+		t.Fatalf("archiveChecksum fallback: %v", err)
+	}
+	if hasher.Size() != 64 || hex.EncodeToString(expected) != want {
+		t.Fatalf("fallback returned hash size %d and digest %x", hasher.Size(), expected)
+	}
+}
+
+func TestArchiveChecksumPrefersGitHubSHA256Digest(t *testing.T) {
+	data := []byte("archive bytes")
+	sum := sha256.Sum256(data)
+	client := &http.Client{}
+	hasher, expected, err := archiveChecksum(client, []releaseAsset{{
+		Name:   "archive.zip",
+		Digest: "sha256:" + hex.EncodeToString(sum[:]),
+	}}, "archive.zip")
+	if err != nil {
+		t.Fatalf("archiveChecksum SHA-256: %v", err)
+	}
+	if hasher.Size() != sha256.Size || !equalBytes(expected, sum[:]) {
+		t.Fatalf("SHA-256 digest selection returned size %d and digest %x", hasher.Size(), expected)
 	}
 }

@@ -2,9 +2,14 @@ package godotinstall
 
 import (
 	"archive/zip"
+	"crypto/sha256"
+	"crypto/sha512"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"net/url"
@@ -27,13 +32,105 @@ const (
 )
 
 type releaseAsset struct {
-	Name string `json:"name"`
-	Size int64  `json:"size"`
-	URL  string `json:"browser_download_url"`
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	URL    string `json:"browser_download_url"`
+	Digest string `json:"digest"`
 }
 
 type release struct {
 	Assets []releaseAsset `json:"assets"`
+}
+
+const maxChecksumManifest = 1 << 20
+
+func parseSHA256Digest(digest string) ([]byte, error) {
+	algorithm, encoded, ok := strings.Cut(digest, ":")
+	if !ok || algorithm != "sha256" || len(encoded) != sha256.Size*2 {
+		return nil, errors.New("expected sha256:<64 hexadecimal characters>")
+	}
+	expected, err := hex.DecodeString(encoded)
+	if err != nil {
+		return nil, fmt.Errorf("decode SHA-256 digest: %w", err)
+	}
+	return expected, nil
+}
+
+func parseSHA512Manifest(contents, assetName string) ([]byte, error) {
+	for _, line := range strings.Split(contents, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			continue
+		}
+		name := strings.TrimPrefix(fields[1], "*")
+		if filepath.Base(filepath.FromSlash(name)) != assetName {
+			continue
+		}
+		if len(fields[0]) != sha512.Size*2 {
+			return nil, errors.New("checksum manifest contains an invalid SHA-512 digest")
+		}
+		expected, err := hex.DecodeString(fields[0])
+		if err != nil {
+			return nil, fmt.Errorf("decode SHA-512 digest: %w", err)
+		}
+		return expected, nil
+	}
+	return nil, fmt.Errorf("checksum manifest has no entry for %s", assetName)
+}
+
+func archiveChecksum(client *http.Client, assets []releaseAsset, assetName string) (hash.Hash, []byte, error) {
+	for _, asset := range assets {
+		if asset.Name != assetName || asset.Digest == "" {
+			continue
+		}
+		expected, err := parseSHA256Digest(asset.Digest)
+		if err != nil {
+			return nil, nil, fmt.Errorf("invalid GitHub asset digest: %w", err)
+		}
+		return sha256.New(), expected, nil
+	}
+
+	var manifest *releaseAsset
+	for i := range assets {
+		if assets[i].Name == "SHA512-SUMS.txt" {
+			manifest = &assets[i]
+			break
+		}
+	}
+	if manifest == nil {
+		return nil, nil, errors.New("release has no SHA-256 asset digest or SHA512-SUMS.txt manifest")
+	}
+	manifestURL, err := url.Parse(manifest.URL)
+	if err != nil || manifestURL.Scheme != "https" || manifestURL.Host != "github.com" {
+		return nil, nil, errors.New("release returned an invalid checksum manifest URL")
+	}
+	response, err := client.Get(manifest.URL)
+	if err != nil {
+		return nil, nil, fmt.Errorf("download checksum manifest: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, nil, fmt.Errorf("download checksum manifest: %s", response.Status)
+	}
+	contents, err := io.ReadAll(io.LimitReader(response.Body, maxChecksumManifest+1))
+	if err != nil {
+		return nil, nil, fmt.Errorf("read checksum manifest: %w", err)
+	}
+	if len(contents) > maxChecksumManifest {
+		return nil, nil, errors.New("checksum manifest exceeds the allowed size")
+	}
+	expected, err := parseSHA512Manifest(string(contents), assetName)
+	if err != nil {
+		return nil, nil, err
+	}
+	return sha512.New(), expected, nil
+}
+
+func verifyArchiveDigest(actual, expected []byte) error {
+	if len(actual) != len(expected) || subtle.ConstantTimeCompare(actual, expected) != 1 {
+		return errors.New("Godot download checksum mismatch; refusing to install archive")
+	}
+	return nil
 }
 
 func Install(version string) (string, string, error) {
@@ -99,6 +196,10 @@ func Install(version string) (string, string, error) {
 	if err != nil || downloadURL.Scheme != "https" || downloadURL.Host != "github.com" {
 		return "", "", errors.New("Godot release returned an invalid download URL")
 	}
+	checksum, expectedChecksum, err := archiveChecksum(client, metadata.Assets, assetName)
+	if err != nil {
+		return "", "", fmt.Errorf("verify Godot %s release checksum: %w", tag, err)
+	}
 
 	staging, err := os.MkdirTemp(parent, ".install-*")
 	if err != nil {
@@ -119,7 +220,7 @@ func Install(version string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	written, copyErr := io.Copy(file, io.LimitReader(download.Body, maxArchive+1))
+	written, copyErr := io.Copy(io.MultiWriter(file, checksum), io.LimitReader(download.Body, maxArchive+1))
 	closeErr := file.Close()
 	if copyErr != nil {
 		return "", "", copyErr
@@ -129,6 +230,9 @@ func Install(version string) (string, string, error) {
 	}
 	if written != asset.Size || written > maxArchive {
 		return "", "", fmt.Errorf("Godot download size mismatch: received %d bytes, expected %d", written, asset.Size)
+	}
+	if err := verifyArchiveDigest(checksum.Sum(nil), expectedChecksum); err != nil {
+		return "", "", err
 	}
 
 	extractDir := filepath.Join(staging, "engine")
@@ -144,7 +248,7 @@ func Install(version string) (string, string, error) {
 			return "", "", fmt.Errorf("make Godot executable: %w", err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(extractDir, ".fe-managed"), []byte(toolName + string(rune(10))), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(extractDir, ".fe-managed"), []byte(toolName+string(rune(10))), 0o600); err != nil {
 		return "", "", err
 	}
 	if _, err := os.Lstat(target); err == nil {
