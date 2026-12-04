@@ -37,6 +37,7 @@ var rootCmd = &cobra.Command{
     fe template update <id>          refresh a cached template
     fe add <tool>                     wire up LSP/editor tooling (clangd, ols, zls, gopls)
     fe inspect [path]                detect project types and ecosystem markers
+    fe project status [--json]       report project context for editor integrations
     fe setup [path]                  check project tool requirements
     fe doctor                         check tools are installed and configs are correct
     fe fix compile-commands [path]    repair C/C++ compilation databases for clangd
