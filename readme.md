@@ -98,6 +98,7 @@ Configuration values can also be supplied through environment variables. Environ
 | `fe validate` | Validate project configuration. |
 | `fe doctor` | Diagnose local tools and configuration. |
 | `fe inspect` | Detect project types and ecosystem markers. |
+| `fe project status --json` | Report project context for editor integrations. |
 | `fe preflight` | Inspect toolchains and run configured checks. |
 | `fe sync` | Sync Fe-managed project files and required local tools. |
 | `fe clean` | Remove Fe-managed files and registrations. |
@@ -110,6 +111,25 @@ Configuration values can also be supplied through environment variables. Environ
 | `fe fix compile-commands` | Repair C/C++ compilation databases for clangd. |
 
 Run `fe --help` or `fe <command> --help` for the available options.
+
+### Editor integration
+
+`fe project status --json` returns the current Fe project context for editors and other tools. Its output includes a `schema_version` so integrations can validate the response before using it:
+
+```json
+{
+  "schema_version": 1,
+  "fe_version": "1.0.0",
+  "project": {
+    "configured": true,
+    "root": "/path/to/project",
+    "config_file": "/path/to/project/.fe.yaml"
+  }
+}
+```
+
+When no project-local configuration is found, `configured` is `false` and both paths are empty strings. The command is read-only and never installs tools or changes project files.
+
 
 ## Godot projects
 
