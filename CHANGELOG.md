@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file. (after 0.0.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/en/2.0.0/).
 
+## [0.10.0](https://github.com/flushwhy/fe/compare/v0.9.0...v0.10.0) (2026-12-04)
+
+
+### Features
+
+* expose machine-readable project status ([#225](https://github.com/flushwhy/fe/issues/225)) ([741cdbb](https://github.com/flushwhy/fe/commit/741cdbbbaf3d7e48801be7b910fef55c7d3a54e6))
+
 ## [0.9.0](https://github.com/flushwhy/fe/compare/v0.8.0...v0.9.0) (2026-11-30)
 
 
