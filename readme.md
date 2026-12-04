@@ -114,7 +114,21 @@ Run `fe --help` or `fe <command> --help` for the available options.
 
 ### Editor integration
 
-`fe project status --json` returns the current Fe project context for editors and other tools. Its output includes a `schema_version` so integrations can validate the response before using it. The command is read-only and never installs tools or changes project files.
+`fe project status --json` returns the current Fe project context for editors and other tools. Its output includes a `schema_version` so integrations can validate the response before using it:
+
+```json
+{
+  "schema_version": 1,
+  "fe_version": "1.0.0",
+  "project": {
+    "configured": true,
+    "root": "/path/to/project",
+    "config_file": "/path/to/project/.fe.yaml"
+  }
+}
+```
+
+When no project-local configuration is found, `configured` is `false` and both paths are empty strings. The command is read-only and never installs tools or changes project files.
 
 
 ## Godot projects
