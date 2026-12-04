@@ -97,6 +97,9 @@ func TestCreateRejectsSymlinkOutput(t *testing.T) {
 }
 
 func TestCreateDoesNotReplaceExistingArchiveOnFailure(t *testing.T) {
+	if os.PathSeparator == '\\' {
+		t.Skip("Windows cannot create a filename containing a backslash")
+	}
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "bad\\name"), []byte("unsafe"), 0644); err != nil {
 		t.Fatal(err)

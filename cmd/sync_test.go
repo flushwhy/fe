@@ -27,7 +27,7 @@ func TestSyncProjectRegistersOrdinaryProjectWithoutInstallingTools(t *testing.T)
 	}
 	t.Setenv("FE_HOME", t.TempDir())
 	project := t.TempDir()
-	got, err := syncProject(project)
+	got, err := syncProjectRoot(project)
 	if err != nil {
 		t.Fatal(err)
 	}
