@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file. (after 0.0.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/en/2.0.0/).
 
+## [0.8.7](https://github.com/flushwhy/fe/compare/v0.8.6...v0.8.7) (2026-12-16)
+
+
+### Bug Fixes
+
+* **ci:** align rolling release Go toolchain with go.mod ([#239](https://github.com/flushwhy/fe/issues/239)) ([f78c656](https://github.com/flushwhy/fe/commit/f78c6567945e56796934520f09f49e433fed3f72))
+* **security:** require Go 1.26.12 ([c7cb1a7](https://github.com/flushwhy/fe/commit/c7cb1a7fdf5b4044f064b31f386beb3197dd716b))
+
 ## [0.8.6](https://github.com/flushwhy/fe/compare/v0.8.5...v0.8.6) (2026-11-12)
 
 
