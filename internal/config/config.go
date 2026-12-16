@@ -19,6 +19,16 @@ type Config struct {
 	Build     BuildConfig     `mapstructure:"build"`
 	Godot     GodotConfig     `mapstructure:"godot"`
 	Preflight PreflightConfig `mapstructure:"preflight"`
+	Updates   UpdatesConfig   `mapstructure:"updates"`
+}
+
+// UpdatesConfig configures signed TUF update repository publishing. The
+// repository is a plain directory that can be served from any HTTPS host.
+type UpdatesConfig struct {
+	Product string `mapstructure:"product"`
+	Channel string `mapstructure:"channel"`
+	Keys    string `mapstructure:"keys"`
+	Output  string `mapstructure:"output"`
 }
 
 // GumroadConfig maps stable release versions to their Gumroad product IDs.
@@ -160,6 +170,15 @@ func applyConventions(cfg *Config) {
 	if cfg.Transcode.OutputFile == "" {
 		cfg.Transcode.OutputFile = "output.ogg"
 	}
+	if cfg.Updates.Channel == "" {
+		cfg.Updates.Channel = "stable"
+	}
+	if cfg.Updates.Keys == "" {
+		cfg.Updates.Keys = ".fe-keys"
+	}
+	if cfg.Updates.Output == "" {
+		cfg.Updates.Output = "update-repo"
+	}
 }
 
 // Validate checks that required fields are present for the given command.
@@ -238,6 +257,13 @@ itchio:
 butler:
   directory: "builds"      # root folder containing platform subdirs
   userversion: ""          # optional — or set FE_USERVERSION env var
+
+updates:
+  # Optional: publish a signed TUF update repository from build artifacts.
+  # product: "my-game"     # required to publish; the name update clients query for
+  # channel: "stable"      # release channel recorded in target metadata
+  # keys: ".fe-keys"       # where fe repo init stores the signing keys
+  # output: "update-repo"  # repository directory to serve over HTTPS
 
 godot:
   executable: "godot"     # executable name or path

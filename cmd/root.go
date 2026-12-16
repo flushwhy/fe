@@ -76,6 +76,9 @@ var rootCmd = &cobra.Command{
     fe changelog                      generate release notes from Git history and tags
     fe release                        build, pack, optionally package, and publish
     fe release --gumroad              also upload to the configured stable Gumroad product
+    fe release --update-repo          also sign the artifacts into a TUF update repository
+    fe repo init                      create the signing keys for an update repository
+    fe repo publish                   sign build artifacts into the update repository
     fe validate                       pre-flight config and path check
 
   Interactive:
