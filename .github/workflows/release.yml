@@ -102,7 +102,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: "1.26.11"
+          go-version-file: go.mod
           cache: true
 
       - name: Test
@@ -142,7 +142,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: "1.26.11"
+          go-version-file: go.mod
           cache: true
 
       - name: Test and build RISC-V binary
@@ -219,7 +219,7 @@ jobs:
     permissions:
       contents: write
     name: Publish GitHub Release assets
-    needs: [validate-release, binaries, riscv-binary, deb-packages]
+    needs: [validate-release, binaries, riscv-binary, deb-packages, windows-installer]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -230,9 +230,9 @@ jobs:
       - name: Verify and checksum release assets
         run: |
           ls -lah dist
-          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 13
+          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 14
           find dist -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > dist/SHA256SUMS
-          test "$(wc -l < dist/SHA256SUMS)" -eq 13
+          test "$(wc -l < dist/SHA256SUMS)" -eq 14
           cat dist/SHA256SUMS
 
       - name: Create release and upload binaries
@@ -242,6 +242,155 @@ jobs:
           name: Fe ${{ needs.validate-release.outputs.tag }}
           generate_release_notes: true
           files: dist/*
+
+
+  windows-installer:
+    needs: [validate-release, binaries]
+    name: Build silent Windows installer
+    runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.validate-release.outputs.commit }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: binaries
+          path: dist
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y
+
+      - name: Build silent Windows installer
+        shell: pwsh
+        run: |
+          $version = $env:RELEASE_TAG -replace '^(fe-)?v', ''
+          if ($version -notmatch '^\\d+\\.\\d+\\.\\d+([.-][0-9A-Za-z.-]+)?    needs: [validate-release, binaries, github-release]
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
+      HAS_CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY != '' }}
+    name: Package Fe for Chocolatey
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.validate-release.outputs.commit }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: binaries
+          path: dist
+
+      - name: Build Chocolatey package
+        shell: pwsh
+        run: |
+          $tag = "$env:RELEASE_TAG"
+          $version = $tag -replace '^(fe-)?v', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+([.-][0-9A-Za-z.-]+)?$') {
+            throw "Tag must be a Chocolatey-compatible version like v1.2.3; got $tag"
+          }
+          $binary = Resolve-Path "dist/fe-windows-amd64.exe"
+          $hash = (Get-FileHash $binary -Algorithm SHA256).Hash.ToLowerInvariant()
+          $stage = Join-Path $env:RUNNER_TEMP "fe-choco"
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "tools") | Out-Null
+          Copy-Item "packaging/chocolatey/fe.nuspec" (Join-Path $stage "fe.nuspec")
+          Copy-Item "packaging/chocolatey/tools/chocolateyInstall.ps1" (Join-Path $stage "tools/chocolateyInstall.ps1")
+          $nuspecPath = Join-Path $stage "fe.nuspec"
+          $nuspec = (Get-Content $nuspecPath -Raw).Replace("__VERSION__", $version)
+          Set-Content -Path $nuspecPath -Value $nuspec -NoNewline
+          $installPath = Join-Path $stage "tools/chocolateyInstall.ps1"
+          $install = (Get-Content $installPath -Raw).Replace("__TAG__", $tag).Replace("__SHA256__", $hash)
+          Set-Content -Path $installPath -Value $install -NoNewline
+          choco pack $nuspecPath --outputdirectory .
+          if (!(Test-Path "fe.$version.nupkg")) { throw "Chocolatey package was not created" }
+
+      - name: Attach Chocolatey package to GitHub Release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60
+        with:
+          tag_name: ${{ needs.validate-release.outputs.tag }}
+          files: fe.*.nupkg
+          fail_on_unmatched_files: true
+
+      - name: Publish to Chocolatey Community Repository
+        if: env.HAS_CHOCOLATEY_API_KEY == 'true'
+        shell: pwsh
+        env:
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+        run: choco push (Get-ChildItem "fe.*.nupkg" | Select-Object -First 1 -ExpandProperty FullName) --source https://push.chocolatey.org/ --api-key "$env:CHOCOLATEY_API_KEY"
+
+  # Dogfood Fe's own release pipeline to publish the Fe CLI binaries.
+  itchio:
+    needs: [validate-release, binaries]
+    name: Release Fe to itch.io using Fe
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.validate-release.outputs.commit }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: binaries
+          path: dist
+
+      - name: Stage binaries in Fe's expected platform layout
+        run: |
+          set -euo pipefail
+          mkdir -p builds/linux-x64 builds/linux-arm64 builds/windows-x64 builds/macos-x64 builds/macos-arm64
+          install -m 0755 dist/fe-linux-amd64 builds/linux-x64/fe
+          install -m 0755 dist/fe-linux-arm64 builds/linux-arm64/fe
+          install -m 0755 dist/fe-windows-amd64.exe builds/windows-x64/fe.exe
+          install -m 0755 dist/fe-macos-amd64 builds/macos-x64/fe
+          install -m 0755 dist/fe-macos-arm64 builds/macos-arm64/fe
+
+      - name: Install butler
+        run: |
+          set -euo pipefail
+          butler_dir="$RUNNER_TEMP/butler"
+          mkdir -p "$butler_dir"
+          curl -fsSL https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default -o "$butler_dir/butler.zip"
+          unzip -q "$butler_dir/butler.zip" -d "$butler_dir"
+          chmod +x "$butler_dir/butler"
+          sudo install -m 0755 "$butler_dir/butler" /usr/local/bin/butler
+          butler -V
+
+      - name: Release Fe through Fe
+        run: |
+          chmod +x dist/fe-linux-amd64
+          # This job deliberately stages release binaries in the checkout builds/ directory.
+          args=(release --skip-build --skip-pack --allow-dirty --userversion "$RELEASE_TAG")
+          if [ -n "$ITCH_CHANNEL_SUFFIX" ]; then
+            args+=(--channel-suffix "$ITCH_CHANNEL_SUFFIX")
+          fi
+          ./dist/fe-linux-amd64 "${args[@]}"
+        env:
+          RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
+          ITCH_CHANNEL_SUFFIX: ${{ needs.validate-release.outputs.itch_channel_suffix }}
+          ITCHIO_USERNAME: ${{ secrets.ITCHIO_USERNAME }}
+          ITCHIO_GAME: ${{ secrets.ITCHIO_GAME }}
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+) {
+            throw "Tag must contain a valid installer version; got $env:RELEASE_TAG"
+          }
+          if (!(Test-Path "dist/fe-windows-amd64.exe")) {
+            throw "Windows amd64 binary is missing"
+          }
+          iscc "/DMyAppVersion=$version" "packaging/fe.iss"
+          $installer = "dist/fe-$version-windows-amd64-setup.exe"
+          if (!(Test-Path $installer)) {
+            throw "Installer was not created: $installer"
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-installer
+          path: dist/fe-*-windows-amd64-setup.exe
+          if-no-files-found: error
+          retention-days: 1
 
   chocolatey:
     needs: [validate-release, binaries, github-release]
