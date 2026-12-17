@@ -18,6 +18,7 @@ import (
 	"github.com/flushwhy/fe/internal/gumroad"
 	"github.com/flushwhy/fe/internal/pack"
 	"github.com/flushwhy/fe/internal/ui"
+	"github.com/flushwhy/fe/internal/updaterepo"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -36,6 +37,8 @@ Sprite packing is skipped with a warning when the configured sprite input is mis
 Use --changelog-output and --package-format to enable the optional stages.
 Skip individual steps with --skip-build, --skip-pack, and --skip-bmp.
 Use --gumroad to upload a stable version to its explicitly configured Gumroad product.
+Use --update-repo to sign the artifacts into a TUF update repository for verified
+self-updating applications (see docs/signed-update-repos.md).
 
 CI example:
   export ITCHIO_USERNAME=myuser ITCHIO_GAME=mygame
@@ -50,6 +53,7 @@ CI example:
 		skipPack, _ := cmd.Flags().GetBool("skip-pack")
 		skipBmp, _ := cmd.Flags().GetBool("skip-bmp")
 		gumroadRequested, _ := cmd.Flags().GetBool("gumroad")
+		updateRepoRequested, _ := cmd.Flags().GetBool("update-repo")
 		channelSuffix, _ := cmd.Flags().GetString("channel-suffix")
 		dryRun, _ := cmd.Flags().GetBool("dry-run")
 		allowDirty, _ := cmd.Flags().GetBool("allow-dirty")
@@ -72,7 +76,7 @@ CI example:
 		}
 		if dryRun {
 			printReleaseGitState(gitState)
-			planErr := printReleasePlan(cfg, skipBuild, skipPack, skipBmp, gumroadRequested, channelSuffix, changelogOutput, packageFormat, packageOutput)
+			planErr := printReleasePlan(cfg, skipBuild, skipPack, skipBmp, gumroadRequested, updateRepoRequested, channelSuffix, changelogOutput, packageFormat, packageOutput)
 			if gitErr := validateReleaseGit(gitState, allowDirty, allowUnpushed); gitErr != nil {
 				fmt.Printf("Git preflight: %v\n", gitErr)
 				return gitErr
@@ -81,6 +85,14 @@ CI example:
 		}
 		if err := validateReleaseGit(gitState, allowDirty, allowUnpushed); err != nil {
 			return err
+		}
+		if updateRepoRequested {
+			if cfg.Updates.Product == "" {
+				return fmt.Errorf("update repository publishing requires updates.product in .fe.yaml")
+			}
+			if cfg.Butler.Userversion == "" {
+				return fmt.Errorf("update repository publishing requires --userversion")
+			}
 		}
 		if gumroadRequested {
 			if cfg.Butler.Userversion == "" {
@@ -111,6 +123,9 @@ CI example:
 		start := time.Now()
 		totalSteps := 3
 		if gumroadRequested {
+			totalSteps++
+		}
+		if updateRepoRequested {
 			totalSteps++
 		}
 		if changelogOutput != "" {
@@ -158,8 +173,8 @@ CI example:
 
 		// A missing build directory is often caused by an empty build.targets
 		// configuration. Catch it before packing assets or attempting an upload.
-		// When both destinations are skipped, no upload directory is required.
-		if !skipBmp || gumroadRequested {
+		// When all destinations are skipped, no upload directory is required.
+		if !skipBmp || gumroadRequested || updateRepoRequested {
 			if err := validateReleaseBuildDir(cfg.Butler.Directory); err != nil {
 				return err
 			}
@@ -186,7 +201,7 @@ CI example:
 			}
 		}
 
-		if !skipBmp || packageFormat != "" || gumroadRequested {
+		if !skipBmp || packageFormat != "" || gumroadRequested || updateRepoRequested {
 			commit := gitState.Commit
 			if commit == "" {
 				commit = strings.TrimSpace(os.Getenv("GITHUB_SHA"))
@@ -231,6 +246,41 @@ CI example:
 				}
 			}
 			ui.OK("Created %s", packageOutput)
+		}
+
+		if updateRepoRequested {
+			fmt.Println()
+			ui.Step(stepNumber, totalSteps, "Sign update repository")
+			stepNumber++
+			repoCfg := updaterepo.Config{
+				Product:      cfg.Updates.Product,
+				Channel:      cfg.Updates.Channel,
+				Version:      cfg.Butler.Userversion,
+				KeysDir:      cfg.Updates.Keys,
+				ArtifactsDir: cfg.Butler.Directory,
+				OutputDir:    cfg.Updates.Output,
+			}
+			var result updaterepo.Result
+			err := ui.RunSpinner(
+				fmt.Sprintf("Signing build artifacts into %s", cfg.Updates.Output),
+				func() error {
+					var publishErr error
+					result, publishErr = updaterepo.Publish(repoCfg, false)
+					return publishErr
+				},
+			)
+			if err != nil {
+				return &ui.CommandError{
+					Message: "could not sign the update repository",
+					Cause:   err,
+					Hint:    "run fe repo init once to create signing keys, then check updates.product in .fe.yaml; publishing to itch.io has not started",
+				}
+			}
+			ui.OK("Signed %d targets into %s (targets v%d, snapshot v%d, timestamp v%d)",
+				result.Targets, cfg.Updates.Output, result.Versions["targets"], result.Versions["snapshot"], result.Versions["timestamp"])
+			if result.RootExpiring != "" {
+				ui.Warn("%s", result.RootExpiring)
+			}
 		}
 
 		// ── Final step: Push ──────────────────────────────────────────────
@@ -367,7 +417,7 @@ func releaseSpriteInputsAvailable(cfg config.PackConfig) bool {
 	return false
 }
 
-func printReleasePlan(cfg *config.Config, skipBuild, skipPack, skipBmp, gumroadRequested bool, channelSuffix, changelogOutput, packageFormat, packageOutput string) error {
+func printReleasePlan(cfg *config.Config, skipBuild, skipPack, skipBmp, gumroadRequested, updateRepoRequested bool, channelSuffix, changelogOutput, packageFormat, packageOutput string) error {
 	fmt.Println("Release dry run — no builds, exports, packing, changelog generation, packaging, or uploads will be performed.")
 	fmt.Println()
 	problems := 0
@@ -447,6 +497,21 @@ func printReleasePlan(cfg *config.Config, skipBuild, skipPack, skipBmp, gumroadR
 			fmt.Printf("   - build directory not currently available: %s\n", cfg.Butler.Directory)
 		}
 	}
+	if updateRepoRequested {
+		fmt.Printf("Update repository: product %s, channel %s -> %s\n", cfg.Updates.Product, cfg.Updates.Channel, cfg.Updates.Output)
+		if cfg.Updates.Product == "" {
+			fmt.Println("   - missing updates.product (set it in .fe.yaml)")
+			problems++
+		}
+		if cfg.Butler.Userversion == "" {
+			fmt.Println("   - missing release version (set --userversion)")
+			problems++
+		}
+		if _, err := os.Stat(cfg.Updates.Keys); err != nil {
+			fmt.Printf("   - signing keys not found; run fe repo init first (%s)\n", cfg.Updates.Keys)
+			problems++
+		}
+	}
 	if gumroadRequested {
 		productID := cfg.Gumroad.Stable[cfg.Butler.Userversion]
 		if cfg.Butler.Userversion == "" {
@@ -475,6 +540,7 @@ func init() {
 	releaseCmd.Flags().Bool("skip-pack", false, "skip the sprite pack step")
 	releaseCmd.Flags().Bool("skip-bmp", false, "skip the itch.io push step")
 	releaseCmd.Flags().Bool("gumroad", false, "also upload this stable version to its configured Gumroad product")
+	releaseCmd.Flags().Bool("update-repo", false, "also sign the build artifacts into a TUF update repository")
 	releaseCmd.Flags().String("changelog-output", "", "write Git-based release notes to this Markdown file")
 	releaseCmd.Flags().String("package-format", "", "also package build artifacts as zip or tar.gz")
 	releaseCmd.Flags().String("package-output", "", "package output path (defaults to dist/<project>-<version>.<format>)")

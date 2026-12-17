@@ -95,6 +95,7 @@ Configuration values can also be supplied through environment variables. Environ
 | `fe transcode` | Convert audio and video with FFmpeg. |
 | `fe bmp` | Upload build output to itch.io with Butler. |
 | `fe release` | Run the configured release workflow. |
+| `fe repo` | Build a signed TUF update repository from build artifacts. |
 | `fe validate` | Validate project configuration. |
 | `fe doctor` | Diagnose local tools and configuration. |
 | `fe inspect` | Detect project types and ecosystem markers. |
