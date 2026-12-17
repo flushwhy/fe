@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file. (after 0.0.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/en/2.0.0/).
 
+## [0.8.8](https://github.com/flushwhy/fe/compare/v0.8.7...v0.8.8) (2026-12-17)
+
+
+### Bug Fixes
+
+* **release/0.8:** repair Go toolchain and add Windows installer ([#244](https://github.com/flushwhy/fe/issues/244)) ([4919a71](https://github.com/flushwhy/fe/commit/4919a71f72eb7ad2f019f520a76e37dd76ed8329))
+
 ## [0.8.7](https://github.com/flushwhy/fe/compare/v0.8.6...v0.8.7) (2026-12-16)
 
 
