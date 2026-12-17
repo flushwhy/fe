@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f0e8">
+  <meta name="description" content="Privacy policy for Fe CLI.">
+  <title>Privacy Policy — Fe</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f3f0e8;
+      --ink: #202a24;
+      --muted: #667168;
+      --green: #315b45;
+      --green-dark: #203e30;
+      --clay: #fffdf7;
+      --line: rgba(42, 59, 47, .12);
+      --shadow: 12px 12px 28px rgba(73, 76, 62, .10), -10px -10px 26px rgba(255,255,255,.78);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.7 "DM Sans", system-ui, sans-serif; }
+    a { color: var(--green); text-decoration: none; }
+    a:hover { color: #d17b51; }
+    a:focus-visible { outline: 3px solid #d17b51; outline-offset: 4px; }
+    .wrap { width: min(900px, calc(100% - 40px)); margin-inline: auto; }
+    .topbar { border-bottom: 1px solid var(--line); background: rgba(243,240,232,.88); }
+    .nav { min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .brand { display: inline-flex; align-items: center; gap: 11px; color: var(--ink); font: 700 1.3rem "Space Grotesk", sans-serif; letter-spacing: -.06em; }
+    .mark { display: grid; place-items: center; width: 39px; height: 39px; border-radius: 14px; color: var(--clay); background: var(--green); box-shadow: 4px 5px 10px rgba(38,64,46,.2); }
+    .back { font-size: .9rem; font-weight: 700; }
+    main { padding: 76px 0 100px; }
+    .eyebrow { color: var(--green); font: 500 .75rem "DM Mono", monospace; letter-spacing: .13em; text-transform: uppercase; }
+    h1 { margin: 12px 0 8px; font: 700 clamp(2.8rem, 7vw, 4.8rem)/1 "Space Grotesk", sans-serif; letter-spacing: -.075em; }
+    .effective { margin: 0 0 38px; color: var(--muted); font-size: .9rem; }
+    .policy { padding: clamp(25px, 5vw, 52px); border: 1px solid rgba(255,255,255,.7); border-radius: 26px; background: linear-gradient(145deg, #fffef9, #eeece3); box-shadow: var(--shadow), inset 1px 1px 2px rgba(255,255,255,.9); }
+    h2 { margin: 30px 0 8px; font: 600 1.35rem "Space Grotesk", sans-serif; letter-spacing: -.035em; }
+    h2:first-child { margin-top: 0; }
+    p { margin: 0 0 15px; }
+    footer { padding: 25px 0 35px; border-top: 1px solid var(--line); color: var(--muted); font-size: .82rem; }
+    .footer-inner { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+    @media (max-width: 560px) { .nav { min-height: 68px; } main { padding: 52px 0 70px; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap nav">
+      <a class="brand" href="./index.html" aria-label="Fe home"><span class="mark">Fe</span><span>Fe</span></a>
+      <a class="back" href="./index.html">← Back to Fe</a>
+    </div>
+  </header>
+  <main class="wrap">
+    <p class="eyebrow">The details</p>
+    <h1>Privacy Policy</h1>
+    <p class="effective"><strong>Effective Date:</strong> December 17, 2026</p>
+    <article class="policy">
+      <h2>1. Overview</h2>
+      <p>Fe CLI ("the Software") is a command-line developer workflow tool created by Austin Clark (flushwhy). Your privacy is respected, and this policy explains how data is handled.</p>
+
+      <h2>2. Data Collection</h2>
+      <p>Fe CLI does <strong>not</strong> collect, store, track, or transmit any personal information, usage analytics, or telemetry data. Everything runs locally on your machine.</p>
+
+      <h2>3. Third-Party Services</h2>
+      <p>The Software does not include third-party tracking, advertising, or analytics SDKs. If you use Fe CLI to interact with external services (such as Git or GitHub), your data is governed by those services' own privacy policies.</p>
+
+      <h2>4. Changes to This Policy</h2>
+      <p>If this policy changes in the future, updates will be posted directly to this page.</p>
+
+      <h2>5. Contact</h2>
+      <p>If you have any questions about this privacy policy, you can reach out via GitHub at <a href="https://github.com/flushwhy" target="_blank" rel="noopener noreferrer">github.com/flushwhy</a>.</p>
+    </article>
+  </main>
+  <footer>
+    <div class="wrap footer-inner">
+      <span>© Fe · Open-source project toolkit</span>
+      <a href="./index.html">Fe home</a>
+    </div>
+  </footer>
+</body>
+</html>
