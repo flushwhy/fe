@@ -319,6 +319,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path (Join-Path $stage "tools") | Out-Null
           Copy-Item "packaging/chocolatey/fe.nuspec" (Join-Path $stage "fe.nuspec")
           Copy-Item "packaging/chocolatey/tools/chocolateyInstall.ps1" (Join-Path $stage "tools/chocolateyInstall.ps1")
+          Copy-Item "packaging/chocolatey/tools/chocolateyUninstall.ps1" (Join-Path $stage "tools/chocolateyUninstall.ps1")
           $nuspecPath = Join-Path $stage "fe.nuspec"
           $nuspec = (Get-Content $nuspecPath -Raw).Replace("__VERSION__", $version)
           Set-Content -Path $nuspecPath -Value $nuspec -NoNewline
