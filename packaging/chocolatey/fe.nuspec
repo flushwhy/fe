@@ -9,6 +9,8 @@
     <licenseUrl>https://github.com/flushwhy/fe/blob/master/LICENSE</licenseUrl>
     <projectUrl>https://github.com/flushwhy/fe</projectUrl>
     <projectSourceUrl>https://github.com/flushwhy/fe</projectSourceUrl>
+    <packageSourceUrl>https://github.com/flushwhy/fe/tree/master/packaging/chocolatey</packageSourceUrl>
+    <releaseNotes>https://github.com/flushwhy/fe/blob/master/CHANGELOG.md</releaseNotes>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <description>Fe is a local CLI and CI-friendly middleware layer for project scaffolding and shipping workflows.</description>
     <summary>Developer workflow CLI</summary>
