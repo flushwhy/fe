@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file. (after 0.0.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/en/2.0.0/).
 
+## [0.10.0](https://github.com/flushwhy/fe/compare/v0.9.0...v0.10.0) (2026-12-19)
+
+
+### Features
+
+* add publishing adapters and self-healing checks ([#251](https://github.com/flushwhy/fe/issues/251)) ([fc2945b](https://github.com/flushwhy/fe/commit/fc2945b6a06f134df16f219c32465c969591b2b6))
+* add xmake, luals, hooks, PATH plugins, and v1 polish ([#252](https://github.com/flushwhy/fe/issues/252)) ([94c9e0a](https://github.com/flushwhy/fe/commit/94c9e0ae6c486f6ad6973a648e22a0b23e682207))
+* complete v1 build and config foundation ([#250](https://github.com/flushwhy/fe/issues/250)) ([7fd4b41](https://github.com/flushwhy/fe/commit/7fd4b41cdb15676dad6c9d10d2d3a43e10edce83))
+* expose machine-readable project status ([#225](https://github.com/flushwhy/fe/issues/225)) ([741cdbb](https://github.com/flushwhy/fe/commit/741cdbbbaf3d7e48801be7b910fef55c7d3a54e6))
+* publish signed TUF update repositories from build artifacts ([#241](https://github.com/flushwhy/fe/issues/241)) ([a11da24](https://github.com/flushwhy/fe/commit/a11da2474d4e8054a5f4cbc21acf8c1cd7950750))
+
+
+### Bug Fixes
+
+* **chocolatey:** clean up package metadata and uninstall ([#249](https://github.com/flushwhy/fe/issues/249)) ([58dab50](https://github.com/flushwhy/fe/commit/58dab506d53c2911ccf631398642ed5eaae34337))
+* **ci:** use go.mod toolchain in rolling release runners ([#237](https://github.com/flushwhy/fe/issues/237)) ([d2b7408](https://github.com/flushwhy/fe/commit/d2b7408c33603f5aa09db471c7bf955e3a421eab))
+* repair release builds and add Windows installer ([#243](https://github.com/flushwhy/fe/issues/243)) ([957fbfa](https://github.com/flushwhy/fe/commit/957fbfaffc474023f6ad6936cea6055f5d566532))
+* **security:** require Go 1.26.12 ([#234](https://github.com/flushwhy/fe/issues/234)) ([ded9a49](https://github.com/flushwhy/fe/commit/ded9a490344b3e2efc1cd331879fd30d65c7e375))
+
 ## [0.9.0](https://github.com/flushwhy/fe/compare/v0.8.0...v0.9.0) (2026-11-30)
 
 
