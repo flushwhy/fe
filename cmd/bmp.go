@@ -46,8 +46,8 @@ CI usage:
 			return butler.Push(
 				cfg.Itchio.Username,
 				cfg.Itchio.Game,
-				cfg.Butler.Directory,
-				cfg.Butler.Userversion,
+				cfg.Build.OutputDir,
+				cfg.Release.Version,
 				exec.Command,
 				logger,
 			)

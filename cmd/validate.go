@@ -40,8 +40,8 @@ Exit code 0 = all good. Non-zero = problems found.`,
 			_, projectErr := os.Stat("project.godot")
 			buildStepNeeded := len(cfg.Build.Targets) > 0 || projectErr == nil
 			if !buildStepNeeded {
-				if _, err := os.Stat(cfg.Butler.Directory); os.IsNotExist(err) && cfg.Butler.Directory != "builds" {
-					problems = append(problems, fmt.Sprintf("builds directory %q does not exist", cfg.Butler.Directory))
+				if _, err := os.Stat(cfg.Build.OutputDir); os.IsNotExist(err) && cfg.Build.OutputDir != "builds" {
+					problems = append(problems, fmt.Sprintf("builds directory %q does not exist", cfg.Build.OutputDir))
 				}
 			}
 

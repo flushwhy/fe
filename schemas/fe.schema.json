@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flushwhy.com/schemas/fe.schema.json",
+  "title": "Fe project configuration",
+  "type": "object",
+  "properties": {
+    "build": {"type":"object", "properties": {
+      "output_dir":{"type":"string"},
+      "container":{"type":"object", "properties":{"image":{"type":"string"},"command":{"type":"string"}},"additionalProperties":false},
+      "targets":{"type":"array", "items":{"type":"object", "properties":{
+        "name":{"type":"string"},"platform":{"type":"string"},"cmd":{"type":"string"},"output":{"type":"string"},"inputs":{"type":"array","items":{"type":"string"}},"dir":{"type":"string"},"env":{"type":"object","additionalProperties":{"type":"string"}}
+      },"required":["cmd"],"additionalProperties":false}}
+    },"additionalProperties":false},
+    "release":{"type":"object","properties":{"version":{"type":"string"}},"additionalProperties":false},
+    "butler":{"type":"object","deprecated":true,"properties":{"directory":{"type":"string"},"userversion":{"type":"string"}},"additionalProperties":false},
+    "itchio":{"type":"object","properties":{"username":{"type":"string"},"game":{"type":"string"}},"additionalProperties":false},
+    "gumroad":{"type":"object","properties":{"stable":{"type":"object","additionalProperties":{"type":"string"}}},"additionalProperties":false},
+    "godot":{"type":"object","properties":{"executable":{"type":"string"},"output_dir":{"type":"string"}},"additionalProperties":false},
+    "pack":{"type":"object","properties":{"input":{"type":"string"},"output":{"type":"string"},"sheets":{"type":"object","additionalProperties":{"type":"object","properties":{"input":{"type":"string"},"output":{"type":"string"}},"additionalProperties":false}}},"additionalProperties":false},
+    "transcode":{"type":"object","additionalProperties":true},
+    "preflight":{"type":"object","properties":{"enabled":{"type":"boolean"},"detect":{"type":"boolean"},"checks":{"type":"array","items":{"type":"object","additionalProperties":true}}},"additionalProperties":false},
+    "updates":{"type":"object","properties":{"product":{"type":"string"},"channel":{"type":"string"},"keys":{"type":"string"},"output":{"type":"string"}},"additionalProperties":false}
+  },
+  "additionalProperties":true
+}

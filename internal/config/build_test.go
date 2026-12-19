@@ -1,6 +1,8 @@
 package config
 
 import (
+	"io"
+	"os"
 	"strings"
 	"testing"
 )
@@ -59,5 +61,67 @@ func TestBuildConfigValidateTargets(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestNeutralBuildAndReleaseKeysTakePrecedenceOverLegacyButler(t *testing.T) {
+	cfg := Config{Build: BuildConfig{OutputDir: "dist"}, Release: ReleaseConfig{Version: "2.0.0"}, Butler: ButlerConfig{Directory: "old-builds", Userversion: "1.0.0"}}
+	applyConventions(&cfg)
+	if cfg.Build.OutputDir != "dist" || cfg.Release.Version != "2.0.0" {
+		t.Fatalf("neutral values changed: %#v", cfg)
+	}
+	if cfg.Butler.Directory != "dist" || cfg.Butler.Userversion != "2.0.0" {
+		t.Fatalf("legacy aliases not synchronized: %#v", cfg.Butler)
+	}
+}
+
+func TestLegacyButlerValuesFallbackToNeutralKeys(t *testing.T) {
+	cfg := Config{Butler: ButlerConfig{Directory: "legacy-builds", Userversion: "1.2.3"}}
+	applyConventions(&cfg)
+	if cfg.Build.OutputDir != "legacy-builds" || cfg.Release.Version != "1.2.3" {
+		t.Fatalf("legacy fallback not applied: %#v", cfg)
+	}
+}
+
+func TestEnvironmentOverridesNeutralKeys(t *testing.T) {
+	t.Setenv("FE_BUILD_DIR", "env-builds")
+	t.Setenv("FE_USERVERSION", "9.8.7")
+	cfg := Config{Build: BuildConfig{OutputDir: "yaml-builds"}, Release: ReleaseConfig{Version: "1.0.0"}}
+	applyEnvOverrides(&cfg)
+	applyConventions(&cfg)
+	if cfg.Build.OutputDir != "env-builds" || cfg.Release.Version != "9.8.7" {
+		t.Fatalf("env did not win: %#v", cfg)
+	}
+}
+
+func TestLegacyFallbackWarnsAndNeutralKeysSuppressWarning(t *testing.T) {
+	old := os.Stderr
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stderr = w
+	legacy := Config{Butler: ButlerConfig{Directory: "old", Userversion: "1.0"}}
+	applyConventions(&legacy)
+	_ = w.Close()
+	os.Stderr = old
+	data, _ := io.ReadAll(r)
+	_ = r.Close()
+	if !strings.Contains(string(data), "butler.directory is deprecated") || !strings.Contains(string(data), "butler.userversion is deprecated") {
+		t.Fatalf("missing deprecation warnings: %s", data)
+	}
+	r, w, err = os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stderr = w
+	neutral := Config{Build: BuildConfig{OutputDir: "artifacts"}, Release: ReleaseConfig{Version: "2.0"}, Butler: ButlerConfig{Directory: "old", Userversion: "1.0"}}
+	applyConventions(&neutral)
+	_ = w.Close()
+	os.Stderr = old
+	data, _ = io.ReadAll(r)
+	_ = r.Close()
+	if len(data) != 0 {
+		t.Fatalf("neutral keys should suppress warnings, got %s", data)
 	}
 }

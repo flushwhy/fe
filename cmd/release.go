@@ -69,7 +69,7 @@ CI example:
 			return fmt.Errorf("unsupported package format %q (use zip or tar.gz)", packageFormat)
 		}
 		if packageFormat != "" {
-			packageOutput, err = releasePackagePath(packageOutput, packageFormat, cfg.Butler.Userversion)
+			packageOutput, err = releasePackagePath(packageOutput, packageFormat, cfg.Release.Version)
 			if err != nil {
 				return err
 			}
@@ -90,16 +90,16 @@ CI example:
 			if cfg.Updates.Product == "" {
 				return fmt.Errorf("update repository publishing requires updates.product in .fe.yaml")
 			}
-			if cfg.Butler.Userversion == "" {
+			if cfg.Release.Version == "" {
 				return fmt.Errorf("update repository publishing requires --userversion")
 			}
 		}
 		if gumroadRequested {
-			if cfg.Butler.Userversion == "" {
+			if cfg.Release.Version == "" {
 				return fmt.Errorf("Gumroad stable release requires --userversion")
 			}
-			if strings.TrimSpace(cfg.Gumroad.Stable[cfg.Butler.Userversion]) == "" {
-				return fmt.Errorf("no Gumroad stable product configured for version %q (set gumroad.stable.%s in .fe.yaml)", cfg.Butler.Userversion, cfg.Butler.Userversion)
+			if strings.TrimSpace(cfg.Gumroad.Stable[cfg.Release.Version]) == "" {
+				return fmt.Errorf("no Gumroad stable product configured for version %q (set gumroad.stable.%s in .fe.yaml)", cfg.Release.Version, cfg.Release.Version)
 			}
 			if _, err := exec.LookPath("gumroad"); err != nil {
 				return fmt.Errorf("Gumroad CLI not found; install it and authenticate with gumroad auth login")
@@ -175,7 +175,7 @@ CI example:
 		// configuration. Catch it before packing assets or attempting an upload.
 		// When all destinations are skipped, no upload directory is required.
 		if !skipBmp || gumroadRequested || updateRepoRequested {
-			if err := validateReleaseBuildDir(cfg.Butler.Directory); err != nil {
+			if err := validateReleaseBuildDir(cfg.Build.OutputDir); err != nil {
 				return err
 			}
 		}
@@ -206,13 +206,13 @@ CI example:
 			if commit == "" {
 				commit = strings.TrimSpace(os.Getenv("GITHUB_SHA"))
 			}
-			manifestPath := filepath.Join(cfg.Butler.Directory, "artifact-manifest.json")
-			if err := writeArtifactManifest(cfg.Butler.Directory, manifestPath, cfg.Butler.Userversion, commit); err != nil {
+			manifestPath := filepath.Join(cfg.Build.OutputDir, "artifact-manifest.json")
+			if err := writeArtifactManifest(cfg.Build.OutputDir, manifestPath, cfg.Release.Version, commit); err != nil {
 				return fmt.Errorf("create artifact manifest: %w", err)
 			}
 		}
 		if gumroadRequested {
-			if err := gumroad.CheckProduct(cfg.Butler.Userversion, cfg.Butler.Directory, cfg.Gumroad.Stable, exec.Command); err != nil {
+			if err := gumroad.CheckProduct(cfg.Release.Version, cfg.Build.OutputDir, cfg.Gumroad.Stable, exec.Command); err != nil {
 				return &ui.CommandError{
 					Message: "Gumroad release preflight failed",
 					Cause:   err,
@@ -238,7 +238,7 @@ CI example:
 			if err := os.MkdirAll(filepath.Dir(packageOutput), 0755); err != nil {
 				return fmt.Errorf("create package output directory: %w", err)
 			}
-			if err := archivepkg.Create(cfg.Butler.Directory, packageOutput, packageFormat); err != nil {
+			if err := archivepkg.Create(cfg.Build.OutputDir, packageOutput, packageFormat); err != nil {
 				return &ui.CommandError{
 					Message: "could not package release artifacts",
 					Cause:   err,
@@ -255,9 +255,9 @@ CI example:
 			repoCfg := updaterepo.Config{
 				Product:      cfg.Updates.Product,
 				Channel:      cfg.Updates.Channel,
-				Version:      cfg.Butler.Userversion,
+				Version:      cfg.Release.Version,
 				KeysDir:      cfg.Updates.Keys,
-				ArtifactsDir: cfg.Butler.Directory,
+				ArtifactsDir: cfg.Build.OutputDir,
 				OutputDir:    cfg.Updates.Output,
 			}
 			var result updaterepo.Result
@@ -301,8 +301,8 @@ CI example:
 					return butler.Push(
 						cfg.Itchio.Username,
 						cfg.Itchio.Game,
-						cfg.Butler.Directory,
-						cfg.Butler.Userversion,
+						cfg.Build.OutputDir,
+						cfg.Release.Version,
 						exec.Command,
 						logger,
 						channelSuffix,
@@ -324,7 +324,7 @@ CI example:
 			fmt.Println()
 			ui.Step(stepNumber+1, totalSteps, "Publish stable release to Gumroad")
 			if err := ui.RunSpinner("Uploading stable release to Gumroad", func() error {
-				return gumroad.Publish(cfg.Butler.Userversion, cfg.Butler.Directory, cfg.Gumroad.Stable, exec.Command)
+				return gumroad.Publish(cfg.Release.Version, cfg.Build.OutputDir, cfg.Gumroad.Stable, exec.Command)
 			}); err != nil {
 				return &ui.CommandError{
 					Message: "Gumroad upload failed",
@@ -471,12 +471,12 @@ func printReleasePlan(cfg *config.Config, skipBuild, skipPack, skipBmp, gumroadR
 	}
 
 	if !skipBmp || packageFormat != "" || gumroadRequested {
-		fmt.Printf("Artifact manifest: %s\n", filepath.Join(cfg.Butler.Directory, "artifact-manifest.json"))
+		fmt.Printf("Artifact manifest: %s\n", filepath.Join(cfg.Build.OutputDir, "artifact-manifest.json"))
 	}
 	if skipBmp {
 		fmt.Println("itch.io upload: skipped by --skip-bmp")
 	} else {
-		fmt.Printf("itch.io upload: %s/%s from %s\n", cfg.Itchio.Username, cfg.Itchio.Game, cfg.Butler.Directory)
+		fmt.Printf("itch.io upload: %s/%s from %s\n", cfg.Itchio.Username, cfg.Itchio.Game, cfg.Build.OutputDir)
 		if cfg.Itchio.Username == "" {
 			fmt.Println("   - missing ITCHIO_USERNAME / itchio.username")
 			problems++
@@ -485,16 +485,16 @@ func printReleasePlan(cfg *config.Config, skipBuild, skipPack, skipBmp, gumroadR
 			fmt.Println("   - missing ITCHIO_GAME / itchio.game")
 			problems++
 		}
-		if cfg.Butler.Userversion == "" {
+		if cfg.Release.Version == "" {
 			fmt.Println("   - version not set; Butler will use its default version behavior")
 		} else {
-			fmt.Printf("   - version: %s\n", cfg.Butler.Userversion)
+			fmt.Printf("   - version: %s\n", cfg.Release.Version)
 		}
 		if channelSuffix != "" {
 			fmt.Printf("   - channel suffix: %s\n", channelSuffix)
 		}
-		if _, err := os.Stat(cfg.Butler.Directory); err != nil {
-			fmt.Printf("   - build directory not currently available: %s\n", cfg.Butler.Directory)
+		if _, err := os.Stat(cfg.Build.OutputDir); err != nil {
+			fmt.Printf("   - build directory not currently available: %s\n", cfg.Build.OutputDir)
 		}
 	}
 	if updateRepoRequested {
@@ -503,7 +503,7 @@ func printReleasePlan(cfg *config.Config, skipBuild, skipPack, skipBmp, gumroadR
 			fmt.Println("   - missing updates.product (set it in .fe.yaml)")
 			problems++
 		}
-		if cfg.Butler.Userversion == "" {
+		if cfg.Release.Version == "" {
 			fmt.Println("   - missing release version (set --userversion)")
 			problems++
 		}
@@ -513,15 +513,15 @@ func printReleasePlan(cfg *config.Config, skipBuild, skipPack, skipBmp, gumroadR
 		}
 	}
 	if gumroadRequested {
-		productID := cfg.Gumroad.Stable[cfg.Butler.Userversion]
-		if cfg.Butler.Userversion == "" {
+		productID := cfg.Gumroad.Stable[cfg.Release.Version]
+		if cfg.Release.Version == "" {
 			fmt.Println("Gumroad stable upload: missing release version (set --userversion)")
 			problems++
 		} else if productID == "" {
-			fmt.Printf("Gumroad stable upload: no product configured for version %s (set gumroad.stable.%s)\n", cfg.Butler.Userversion, cfg.Butler.Userversion)
+			fmt.Printf("Gumroad stable upload: no product configured for version %s (set gumroad.stable.%s)\n", cfg.Release.Version, cfg.Release.Version)
 			problems++
 		} else {
-			fmt.Printf("Gumroad stable upload: product %s for version %s\n", productID, cfg.Butler.Userversion)
+			fmt.Printf("Gumroad stable upload: product %s for version %s\n", productID, cfg.Release.Version)
 			fmt.Println("   - files will be read from the artifact manifest after build/package steps")
 		}
 	}

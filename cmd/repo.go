@@ -65,11 +65,11 @@ var repoPublishCmd = &cobra.Command{
 		}
 		version, _ := cmd.Flags().GetString("version")
 		if version == "" {
-			version = cfg.Butler.Userversion
+			version = cfg.Release.Version
 		}
 		directory, _ := cmd.Flags().GetString("dir")
 		if directory == "" {
-			directory = cfg.Butler.Directory
+			directory = cfg.Build.OutputDir
 		}
 		keysDir, _ := cmd.Flags().GetString("keys")
 		if keysDir == "" {
@@ -88,7 +88,7 @@ var repoPublishCmd = &cobra.Command{
 		if version == "" {
 			return &ui.CommandError{
 				Message: "no version given for the update repository",
-				Hint:    "pass --version or set butler.userversion / FE_USERVERSION",
+				Hint:    "pass --version or set release.version / FE_USERVERSION",
 			}
 		}
 		if _, err := os.Stat(directory); err != nil {
@@ -131,8 +131,8 @@ func init() {
 	repoCmd.AddCommand(repoInitCmd, repoPublishCmd)
 	rootCmd.AddCommand(repoCmd)
 	repoInitCmd.Flags().String("keys", "", "signing key directory (defaults to updates.keys)")
-	repoPublishCmd.Flags().String("version", "", "release version (defaults to butler.userversion)")
-	repoPublishCmd.Flags().String("dir", "", "artifact directory with <os>-<arch> subdirectories (defaults to butler.directory)")
+	repoPublishCmd.Flags().String("version", "", "release version (defaults to release.version)")
+	repoPublishCmd.Flags().String("dir", "", "artifact directory with <os>-<arch> subdirectories (defaults to build.output_dir)")
 	repoPublishCmd.Flags().String("keys", "", "signing key directory (defaults to updates.keys)")
 	repoPublishCmd.Flags().String("output", "", "repository output directory (defaults to updates.output)")
 	repoPublishCmd.Flags().Bool("dry-run", false, "validate inputs and show the plan without writing")
