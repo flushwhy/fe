@@ -306,3 +306,106 @@ func checkGoMod(root string) Result {
 	}
 	return Result{Name: name, OK: true, Message: "go.mod present"}
 }
+
+func CheckGeneratedUntracked(root string) Result {
+	cmd := exec.Command("git", "-C", root, "status", "--porcelain", "--untracked-files=all")
+	out, err := cmd.Output()
+	if err != nil {
+		return Result{Name: "generated untracked files", OK: true, Message: "git status unavailable"}
+	}
+	foundBuild, foundDist := false, false
+	for _, line := range strings.Split(string(out), "\n") {
+		if !strings.HasPrefix(line, "?? ") {
+			continue
+		}
+		path := filepath.ToSlash(strings.TrimSpace(strings.TrimPrefix(line, "?? ")))
+		if strings.HasPrefix(path, "build/") {
+			foundBuild = true
+		}
+		if strings.HasPrefix(path, "dist/") {
+			foundDist = true
+		}
+	}
+	entries := []string{}
+	if foundBuild {
+		entries = append(entries, "/build/")
+	}
+	if foundDist {
+		entries = append(entries, "/dist/")
+	}
+	if len(entries) == 0 {
+		return Result{Name: "generated untracked files", OK: true, Message: "no untracked build or dist outputs"}
+	}
+	return Result{Name: "generated untracked files", OK: false, Message: "generated build output is untracked and may block release workflows", Fix: strings.Join(entries, " ")}
+}
+
+// ApplyFixes runs only the explicitly supported, non-destructive repair recipes.
+// It never installs tools or edits project configuration automatically.
+func ApplyFixes(root string, results []Result, dryRun bool) ([]string, error) {
+	var messages []string
+	for _, result := range results {
+		if result.OK {
+			continue
+		}
+		if result.Name == "generated untracked files" {
+			entry := strings.TrimSpace(result.Fix)
+			if entry != "" && (entry == "/build/" || entry == "/dist/") {
+				ignorePath := filepath.Join(root, ".gitignore")
+				content, _ := os.ReadFile(ignorePath)
+				if strings.Contains(string(content), entry) {
+					messages = append(messages, ".gitignore already contains "+entry)
+					continue
+				}
+				if dryRun {
+					messages = append(messages, "dry run: append "+entry+" to .gitignore")
+					continue
+				}
+				f, err := os.OpenFile(ignorePath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+				if err != nil {
+					return messages, err
+				}
+				if len(content) > 0 && content[len(content)-1] != '\n' {
+					_, _ = f.WriteString("\n")
+				}
+				_, err = f.WriteString(entry + "\n")
+				closeErr := f.Close()
+				if err != nil {
+					return messages, err
+				}
+				if closeErr != nil {
+					return messages, closeErr
+				}
+				messages = append(messages, "added "+entry+" to .gitignore")
+			}
+			continue
+		}
+		if result.Name != "compile_commands.json" {
+			if result.Fix != "" {
+				messages = append(messages, result.Name+": manual action: "+result.Fix)
+			}
+			continue
+		}
+		cmake, err := exec.LookPath("cmake")
+		if err != nil {
+			messages = append(messages, "compile_commands.json: install CMake or regenerate the database with your build tool")
+			continue
+		}
+		buildDir := filepath.Join(root, "build")
+		if _, err := os.Stat(filepath.Join(root, "CMakeLists.txt")); err != nil {
+			messages = append(messages, "compile_commands.json: no root CMakeLists.txt; use the project's native build command")
+			continue
+		}
+		args := []string{"-S", root, "-B", buildDir, "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"}
+		if dryRun {
+			messages = append(messages, "dry run: "+cmake+" "+strings.Join(args, " "))
+			continue
+		}
+		command := exec.Command(cmake, args...)
+		output, err := command.CombinedOutput()
+		if err != nil {
+			return messages, fmt.Errorf("refresh compile_commands.json: %w: %s", err, strings.TrimSpace(string(output)))
+		}
+		messages = append(messages, "refreshed "+filepath.Join(buildDir, "compile_commands.json"))
+	}
+	return messages, nil
+}

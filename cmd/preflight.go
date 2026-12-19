@@ -9,6 +9,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var preflightFix bool
+var preflightDryRun bool
+
 var preflightCmd = &cobra.Command{
 	Use:   "preflight",
 	Short: "Inspect project toolchains and run configured pre-build checks.",
@@ -29,14 +32,28 @@ guidance; Fe never installs software automatically.`,
 			}
 			defer restorePath()
 		}
-		return runPreflight(cfg, "all")
+		return runPreflightWithFix(cmd, cfg, "all")
 	},
 }
 
 func runPreflight(cfg *config.Config, stage string) error {
+	return runPreflightWithFix(nil, cfg, stage)
+}
+
+func runPreflightWithFix(cmd *cobra.Command, cfg *config.Config, stage string) error {
 	results, err := preflight.Run(cfg.Preflight, stage, ".")
 	if err != nil {
 		return err
+	}
+	if cmd != nil && preflightFix {
+		for _, r := range results {
+			if !r.OK && r.Fix != "" {
+				fmt.Fprintf(cmd.OutOrStdout(), "Suggested safe action for %s: %s\n", r.Name, r.Fix)
+			}
+		}
+		if preflightDryRun {
+			fmt.Fprintln(cmd.OutOrStdout(), "Dry run: no commands executed and no files changed.")
+		}
 	}
 	if len(results) == 0 {
 		fmt.Println("No applicable preflight checks.")
@@ -84,4 +101,6 @@ func runConfiguredPreflight(cfg *config.Config, stage string) error {
 
 func init() {
 	rootCmd.AddCommand(preflightCmd)
+	preflightCmd.Flags().BoolVar(&preflightFix, "fix", false, "show safe, targeted preflight repair guidance")
+	preflightCmd.Flags().BoolVar(&preflightDryRun, "dry-run", false, "show repair guidance without executing commands (requires --fix)")
 }

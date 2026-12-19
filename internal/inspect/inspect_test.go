@@ -10,11 +10,11 @@ import (
 func TestInspectDetectsProjectTypesAndSkipsGeneratedDirectories(t *testing.T) {
 	root := t.TempDir()
 	files := map[string]string{
-		"go.mod": "module example.com/demo\n",
+		"go.mod":                      "module example.com/demo\n",
 		"addon/blender_manifest.toml": "id = \"demo\"\n",
-		"addon/legacy.py": "bl_info = {\"name\": \"Demo\"}\n",
-		"web/package.json": "{}\n",
-		"vendor/ignored/Cargo.toml": "[package]\n",
+		"addon/legacy.py":             "bl_info = {\"name\": \"Demo\"}\n",
+		"web/package.json":            "{}\n",
+		"vendor/ignored/Cargo.toml":   "[package]\n",
 		"dist/ignored/pyproject.toml": "[project]\n",
 	}
 	for name, content := range files {
@@ -52,7 +52,7 @@ func TestInspectDetectsProjectTypesAndSkipsGeneratedDirectories(t *testing.T) {
 func TestInspectSuggestsRootGoAndRustBuilds(t *testing.T) {
 	root := t.TempDir()
 	for name, content := range map[string]string{
-		"go.mod":    "module example.com/demo\n",
+		"go.mod":     "module example.com/demo\n",
 		"Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
 	} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0644); err != nil {
@@ -111,5 +111,28 @@ func TestInspectUnknownProjectReturnsEmptyReport(t *testing.T) {
 	}
 	if len(report.Projects) != 0 {
 		t.Fatalf("expected no detected projects, got %#v", report.Projects)
+	}
+}
+
+func TestInspectCacheHitAndInvalidation(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "go.mod")
+	if err := os.WriteFile(path, []byte("module example.test/a\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	first, hit, err := InspectCached(root, false)
+	if err != nil || hit || len(first.Projects) != 1 {
+		t.Fatalf("first: %#v %v %v", first, hit, err)
+	}
+	_, hit, err = InspectCached(root, false)
+	if err != nil || !hit {
+		t.Fatalf("expected cache hit: %v %v", hit, err)
+	}
+	if err := os.WriteFile(path, []byte("module example.test/b\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, hit, err = InspectCached(root, false)
+	if err != nil || hit {
+		t.Fatalf("expected invalidation: %v %v", hit, err)
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var inspectNoCache bool
+
 var inspectCmd = &cobra.Command{
 	Use:   "inspect [path]",
 	Short: "Detect project types and explain what Fe recognizes.",
@@ -25,12 +27,17 @@ Examples:
 		if len(args) == 1 {
 			root = args[0]
 		}
-		report, err := projectinspect.Inspect(root)
+		report, cacheHit, err := projectinspect.InspectCached(root, inspectNoCache)
 		if err != nil {
 			return err
 		}
 
 		out := cmd.OutOrStdout()
+		if cacheHit {
+			fmt.Fprintln(out, "  Inspection cache: hit")
+		} else {
+			fmt.Fprintln(out, "  Inspection cache: refreshed")
+		}
 		fmt.Fprintln(out, "Project inspection")
 		fmt.Fprintf(out, "  Directory: %s\n\n", report.Root)
 		if len(report.Projects) == 0 {
@@ -70,4 +77,5 @@ Examples:
 
 func init() {
 	rootCmd.AddCommand(inspectCmd)
+	inspectCmd.Flags().BoolVar(&inspectNoCache, "no-cache", false, "bypass the local inspection cache")
 }

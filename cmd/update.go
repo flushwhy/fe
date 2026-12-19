@@ -44,7 +44,7 @@ var updateCheckCmd = &cobra.Command{
 
 func init() {
 	updateCmd.PersistentFlags().StringVar(&updateChannel, "channel", "stable", "release channel: stable or rolling")
-	updateCmd.PersistentFlags().StringVar(&updateMethod, "method", "auto", "installation method: auto, chocolatey, homebrew, apt, or direct")
+	updateCmd.PersistentFlags().StringVar(&updateMethod, "method", "auto", "installation method: auto, chocolatey, homebrew, apt, rpm, winget, scoop, inno-setup, microsoft-store, or direct")
 	updateCmd.Flags().BoolVar(&updateDryRun, "dry-run", false, "show the exact update command without running it")
 	updateCmd.AddCommand(updateCheckCmd)
 	rootCmd.AddCommand(updateCmd)
@@ -84,6 +84,9 @@ func runFeUpdateCheck(cmd *cobra.Command, _ []string) error {
 	}
 
 	fmt.Fprintf(out, "Installation method: %s\n", install.Method)
+	if install.Method == update.InnoSetup || install.Method == update.MicrosoftStore || install.Method == update.WinGet || install.Method == update.Scoop || install.Method == update.RPM {
+		fmt.Fprintf(out, "Upgrade instructions: %s\n", update.UpgradeInstructions(install.Method))
+	}
 	fmt.Fprintf(out, "Installed package: fe %s\n", install.PackageVersion)
 	if updateChannel == "rolling" {
 		printReleaseStatus(out, updateChannel, install.PackageVersion, info.release)
@@ -148,6 +151,9 @@ func runFeUpdate(cmd *cobra.Command, _ []string) error {
 	if install.Method == update.Direct {
 		return fmt.Errorf("direct-binary updates are not implemented yet; Fe will not replace this executable")
 	}
+	if install.Method == update.InnoSetup || install.Method == update.MicrosoftStore {
+		return fmt.Errorf("%s: %s", install.Method, update.UpgradeInstructions(install.Method))
+	}
 	if updateChannel != "stable" {
 		return fmt.Errorf("%s does not publish Fe's rolling channel; rolling binary updates will be added with the direct-binary updater", install.Method)
 	}
@@ -155,10 +161,11 @@ func runFeUpdate(cmd *cobra.Command, _ []string) error {
 		fmt.Fprintf(cmd.OutOrStdout(), "Fe %s is already up to date.\n", install.PackageVersion)
 		return nil
 	}
-	if info.candidateErr != nil {
+	managerOwnsUpdate := install.Method == update.RPM || install.Method == update.WinGet || install.Method == update.Scoop
+	if info.candidateErr != nil && !managerOwnsUpdate {
 		return fmt.Errorf("cannot query the configured %s package source: %w", install.Method, info.candidateErr)
 	}
-	if update.ComparePackageVersions(install.Method, info.candidate, info.release.Version) < 0 {
+	if !managerOwnsUpdate && update.ComparePackageVersions(install.Method, info.candidate, info.release.Version) < 0 {
 		return fmt.Errorf("%s currently offers Fe %q, while GitHub's latest stable release is %q; refusing to run an update that cannot reach the current release", install.Method, info.candidate, info.release.Version)
 	}
 
@@ -236,4 +243,3 @@ func inspectFeUpdate(cmd *cobra.Command) (updateInfo, error) {
 	}
 	return info, nil
 }
-
