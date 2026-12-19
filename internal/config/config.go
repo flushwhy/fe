@@ -17,6 +17,7 @@ type Config struct {
 	Pack      PackConfig      `mapstructure:"pack"`
 	Transcode TranscodeConfig `mapstructure:"transcode"`
 	Build     BuildConfig     `mapstructure:"build"`
+	Release   ReleaseConfig   `mapstructure:"release"`
 	Godot     GodotConfig     `mapstructure:"godot"`
 	Preflight PreflightConfig `mapstructure:"preflight"`
 	Updates   UpdatesConfig   `mapstructure:"updates"`
@@ -97,8 +98,14 @@ type PreflightCheck struct {
 }
 
 type BuildConfig struct {
+	OutputDir string         `mapstructure:"output_dir"`
 	Targets   []BuildTarget  `mapstructure:"targets"`
 	Container ContainerBuild `mapstructure:"container"`
+}
+
+// ReleaseConfig contains release metadata independent of any publishing backend.
+type ReleaseConfig struct {
+	Version string `mapstructure:"version"`
 }
 
 type ContainerBuild struct {
@@ -109,10 +116,13 @@ type ContainerBuild struct {
 // BuildTarget represents one configured build. Name is optional so existing
 // platform-only .fe.yaml targets remain valid.
 type BuildTarget struct {
-	Name     string `mapstructure:"name"`
-	Platform string `mapstructure:"platform"`
-	Cmd      string `mapstructure:"cmd"`
-	Output   string `mapstructure:"output"`
+	Name     string            `mapstructure:"name"`
+	Platform string            `mapstructure:"platform"`
+	Cmd      string            `mapstructure:"cmd"`
+	Output   string            `mapstructure:"output"`
+	Inputs   []string          `mapstructure:"inputs"`
+	Dir      string            `mapstructure:"dir"`
+	Env      map[string]string `mapstructure:"env"`
 }
 
 // Load reads viper state into a typed Config, then overlays env vars.
@@ -142,24 +152,36 @@ func applyEnvOverrides(cfg *Config) {
 		cfg.Itchio.Game = v
 	}
 	if v := os.Getenv("FE_USERVERSION"); v != "" {
-		cfg.Butler.Userversion = v
+		cfg.Release.Version = v
 	}
 	if v := os.Getenv("FE_BUILD_DIR"); v != "" {
-		cfg.Butler.Directory = v
+		cfg.Build.OutputDir = v
 	}
 }
 
 // applyConventions fills in missing values using project folder conventions.
 // Only sets a value if it isn't already configured.
 func applyConventions(cfg *Config) {
-	if cfg.Butler.Directory == "" {
-		cfg.Butler.Directory = "builds"
+	// Neutral keys win. Legacy Butler values remain supported as fallbacks.
+	if cfg.Build.OutputDir == "" && cfg.Butler.Directory != "" {
+		fmt.Fprintln(os.Stderr, "warning: butler.directory is deprecated; use build.output_dir")
+		cfg.Build.OutputDir = cfg.Butler.Directory
 	}
+	if cfg.Release.Version == "" && cfg.Butler.Userversion != "" {
+		fmt.Fprintln(os.Stderr, "warning: butler.userversion is deprecated; use release.version")
+		cfg.Release.Version = cfg.Butler.Userversion
+	}
+	if cfg.Build.OutputDir == "" {
+		cfg.Build.OutputDir = "builds"
+	}
+	// Keep the old fields populated for commands and integrations not yet migrated.
+	cfg.Butler.Directory = cfg.Build.OutputDir
+	cfg.Butler.Userversion = cfg.Release.Version
 	if cfg.Godot.Executable == "" {
 		cfg.Godot.Executable = "godot"
 	}
 	if cfg.Godot.OutputDir == "" {
-		cfg.Godot.OutputDir = cfg.Butler.Directory
+		cfg.Godot.OutputDir = cfg.Build.OutputDir
 	}
 	if cfg.Pack.Input == "" {
 		cfg.Pack.Input = "assets/sprites"
@@ -254,9 +276,16 @@ itchio:
   username: ""   # or set ITCHIO_USERNAME env var
   game: ""       # or set ITCHIO_GAME env var
 
-butler:
-  directory: "builds"      # root folder containing platform subdirs
-  userversion: ""          # optional — or set FE_USERVERSION env var
+build:
+  output_dir: "builds"     # root folder containing platform subdirs
+
+release:
+  version: ""              # optional — or set FE_USERVERSION env var
+
+# Legacy compatibility only; prefer build.output_dir and release.version.
+# butler:
+#   directory: "builds"
+#   userversion: ""
 
 updates:
   # Optional: publish a signed TUF update repository from build artifacts.
@@ -315,8 +344,8 @@ func (c *Config) SummaryLines() []string {
 	lines := []string{
 		fmt.Sprintf("  itch.io user : %s", maskEmpty(c.Itchio.Username)),
 		fmt.Sprintf("  itch.io game : %s", maskEmpty(c.Itchio.Game)),
-		fmt.Sprintf("  builds dir   : %s", c.Butler.Directory),
-		fmt.Sprintf("  userversion  : %s", maskEmpty(c.Butler.Userversion)),
+		fmt.Sprintf("  builds dir   : %s", c.Build.OutputDir),
+		fmt.Sprintf("  userversion  : %s", maskEmpty(c.Release.Version)),
 		fmt.Sprintf("  pack input   : %s", c.Pack.Input),
 		fmt.Sprintf("  pack output  : %s", c.Pack.Output),
 	}

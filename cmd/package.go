@@ -30,7 +30,7 @@ Examples:
 		version, _ := cmd.Flags().GetString("version")
 		output, _ := cmd.Flags().GetString("output")
 		if directory == "" {
-			directory = cfg.Butler.Directory
+			directory = cfg.Build.OutputDir
 		}
 		if name == "" {
 			name, err = os.Getwd()
@@ -40,7 +40,7 @@ Examples:
 			name = filepath.Base(name)
 		}
 		if version == "" {
-			version = cfg.Butler.Userversion
+			version = cfg.Release.Version
 		}
 		if version == "" {
 			version = "dev"
@@ -65,7 +65,7 @@ Examples:
 
 func init() {
 	rootCmd.AddCommand(packageCmd)
-	packageCmd.Flags().String("dir", "", "directory containing build artifacts (defaults to butler.directory)")
+	packageCmd.Flags().String("dir", "", "directory containing build artifacts (defaults to build.output_dir)")
 	packageCmd.Flags().String("format", "zip", "archive format: zip or tar.gz")
 	packageCmd.Flags().String("name", "", "package name (defaults to the current directory name)")
 	packageCmd.Flags().String("version", "", "package version (defaults to FE_USERVERSION or dev)")

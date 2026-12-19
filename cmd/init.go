@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 
+	projectinspect "github.com/flushwhy/fe/internal/inspect"
 	"github.com/flushwhy/fe/internal/scaffold"
 	"github.com/flushwhy/fe/internal/tty"
 	"github.com/flushwhy/fe/internal/ui"
@@ -37,6 +39,13 @@ Refresh a cached template with: fe template update <template-id>
 Run fe init with no arguments in a terminal for an interactive setup.`, supportedLangs()),
 	Args: func(cmd *cobra.Command, args []string) error {
 		templateID, _ := cmd.Flags().GetString("template")
+		fromExisting, _ := cmd.Flags().GetBool("from-existing")
+		if fromExisting {
+			if len(args) > 0 {
+				return fmt.Errorf("--from-existing does not accept a language or template")
+			}
+			return nil
+		}
 		if templateID != "" {
 			if len(args) > 0 {
 				return fmt.Errorf("provide either a language or --template, not both")
@@ -49,6 +58,34 @@ Run fe init with no arguments in a terminal for an interactive setup.`, supporte
 		return nil
 	},
 	RunE: func(cmd *cobra.Command, args []string) error {
+		fromExisting, _ := cmd.Flags().GetBool("from-existing")
+		if fromExisting {
+			force, _ := cmd.Flags().GetBool("force")
+			path := ".fe.yaml"
+			if _, err := os.Stat(path); err == nil && !force {
+				return fmt.Errorf(".fe.yaml already exists; use --force to overwrite it")
+			}
+			report, err := projectinspect.Inspect(".")
+			if err != nil {
+				return err
+			}
+			var b strings.Builder
+			b.WriteString("# fe configuration (v1)\n# JSON Schema: https://flushwhy.com/schemas/fe.schema.json\n\n")
+			b.WriteString("build:\n  output_dir: builds\n  targets:\n")
+			if len(report.Suggestions) == 0 {
+				b.WriteString("    []\n")
+			} else {
+				for _, suggestion := range report.Suggestions {
+					fmt.Fprintf(&b, "    - name: %s\n      platform: %s\n      cmd: %q\n", strings.ToLower(suggestion.ProjectType)+"-build", strings.ToLower(strings.ReplaceAll(suggestion.ProjectType, "/", "-")), suggestion.Command+" "+strings.Join(suggestion.Args, " "))
+				}
+			}
+			b.WriteString("\nrelease:\n  version: \"\"\n")
+			if err := os.WriteFile(path, []byte(b.String()), 0644); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "Created .fe.yaml from project inspection.")
+			return nil
+		}
 		templateID, _ := cmd.Flags().GetString("template")
 		lang := scaffold.Lang("")
 		reader := bufio.NewReader(cmd.InOrStdin())
@@ -104,6 +141,8 @@ func init() {
 	initCmd.Flags().String("name", "", "project name / directory to create")
 	initCmd.Flags().String("module", "", "Go module path (go only, e.g. github.com/you/myapp)")
 	initCmd.Flags().String("template", "", "named template ID from flushwhy/fe-templates")
+	initCmd.Flags().Bool("from-existing", false, "create a starter .fe.yaml for the current project")
+	initCmd.Flags().Bool("force", false, "overwrite an existing .fe.yaml when using --from-existing")
 }
 
 func supportedLangs() string {

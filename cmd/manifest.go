@@ -42,7 +42,7 @@ var manifestCmd = &cobra.Command{
 		}
 		dir, _ := cmd.Flags().GetString("dir")
 		if dir == "" {
-			dir = cfg.Butler.Directory
+			dir = cfg.Build.OutputDir
 		}
 		output, _ := cmd.Flags().GetString("output")
 		if output == "" {
@@ -50,7 +50,7 @@ var manifestCmd = &cobra.Command{
 		}
 		version, _ := cmd.Flags().GetString("version")
 		if version == "" {
-			version = cfg.Butler.Userversion
+			version = cfg.Release.Version
 		}
 		commit := os.Getenv("GITHUB_SHA")
 		if commit == "" {
@@ -64,9 +64,9 @@ var manifestCmd = &cobra.Command{
 
 func init() {
 	rootCmd.AddCommand(manifestCmd)
-	manifestCmd.Flags().String("dir", "", "artifact directory (defaults to butler.directory)")
+	manifestCmd.Flags().String("dir", "", "artifact directory (defaults to build.output_dir)")
 	manifestCmd.Flags().String("output", "", "manifest path (defaults to <dir>/artifact-manifest.json)")
-	manifestCmd.Flags().String("version", "", "artifact version (defaults to butler.userversion)")
+	manifestCmd.Flags().String("version", "", "artifact version (defaults to release.version)")
 }
 
 func writeArtifactManifest(root, output, version, commit string) error {
@@ -129,7 +129,6 @@ func writeArtifactManifest(root, output, version, commit string) error {
 	return nil
 }
 
-
 func addArtifact(root, output, path string, entry os.DirEntry, manifest *artifactManifest) error {
 	if path == output || entry.Type()&os.ModeSymlink != 0 {
 		return nil
@@ -174,32 +173,32 @@ func addArtifact(root, output, path string, entry os.DirEntry, manifest *artifac
 	return nil
 }
 
- // writeManifestAtomically avoids truncating an existing file before the complete
- // manifest is ready. Rename replaces the destination entry rather than following
- // a symlink that appears after the initial validation.
- func writeManifestAtomically(output string, data []byte) error {
- 	dir := filepath.Dir(output)
- 	tmp, err := os.CreateTemp(dir, ".artifact-manifest-*")
- 	if err != nil {
- 		return err
- 	}
- 	tmpName := tmp.Name()
- 	defer os.Remove(tmpName)
+// writeManifestAtomically avoids truncating an existing file before the complete
+// manifest is ready. Rename replaces the destination entry rather than following
+// a symlink that appears after the initial validation.
+func writeManifestAtomically(output string, data []byte) error {
+	dir := filepath.Dir(output)
+	tmp, err := os.CreateTemp(dir, ".artifact-manifest-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
 
- 	if err := tmp.Chmod(0o640); err != nil {
- 		_ = tmp.Close()
- 		return err
- 	}
- 	if _, err := tmp.Write(data); err != nil {
- 		_ = tmp.Close()
- 		return err
- 	}
- 	if err := tmp.Sync(); err != nil {
- 		_ = tmp.Close()
- 		return err
- 	}
- 	if err := tmp.Close(); err != nil {
- 		return err
- 	}
- 	return os.Rename(tmpName, output)
- }
+	if err := tmp.Chmod(0o640); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, output)
+}

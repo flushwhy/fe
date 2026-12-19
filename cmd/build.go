@@ -38,6 +38,8 @@ platform-only configurations remain supported.`,
 		target, _ := cmd.Flags().GetString("target")
 		platform, _ := cmd.Flags().GetString("platform")
 		listTargets, _ := cmd.Flags().GetBool("list-targets")
+		dryRun, _ := cmd.Flags().GetBool("dry-run")
+		noCache, _ := cmd.Flags().GetBool("no-cache")
 		if listTargets {
 			if len(cfg.Build.Targets) == 0 {
 				fmt.Fprintln(cmd.OutOrStdout(), "No build targets configured.")
@@ -89,40 +91,21 @@ platform-only configurations remain supported.`,
 			}
 		}
 
-		targets, err := selectBuildTargets(cfg.Build.Targets, target, platform)
+		_, err = selectBuildTargets(cfg.Build.Targets, target, platform)
 		if err != nil {
 			return err
+		}
+		if dryRun {
+			return build.Run(cfg.Build, build.Options{Target: target, Platform: platform, DryRun: true, NoCache: noCache}, nil)
 		}
 		// Validate configuration and selection before running user-configured checks.
 		if err := runConfiguredPreflight(cfg, "build"); err != nil {
 			return err
 		}
 
-		ui.Title("Building targets")
 		start := time.Now()
-		steps := make([]ui.StepTask, len(targets))
-		for i, t := range targets {
-			t := t
-			label := t.Name
-			if label == "" {
-				label = t.Platform
-			} else if t.Platform != "" {
-				label += " (" + t.Platform + ")"
-			}
-			steps[i] = ui.StepTask{
-				Label: fmt.Sprintf("Building %s", label),
-				Run: func() error {
-					return build.RunTarget(t, build.DefaultRunner)
-				},
-			}
-		}
-
-		if err := ui.RunSteps(steps); err != nil {
-			return &ui.CommandError{
-				Message: "one or more build targets failed",
-				Cause:   err,
-				Hint:    "review the failed target and compiler output above; run fe doctor to check common toolchain issues",
-			}
+		if err := build.Run(cfg.Build, build.Options{Target: target, Platform: platform, NoCache: noCache}, nil); err != nil {
+			return &ui.CommandError{Message: "one or more build targets failed", Cause: err, Hint: "review the failed target and compiler output above; run fe doctor to check common toolchain issues"}
 		}
 
 		ui.Elapsed(start)
@@ -159,6 +142,8 @@ func init() {
 	buildCmd.Flags().String("target", "", "build one named target from build.targets")
 	buildCmd.Flags().String("platform", "", "build all targets for this platform (e.g. linux-x64)")
 	buildCmd.Flags().Bool("list-targets", false, "list configured build targets without running them")
+	buildCmd.Flags().Bool("dry-run", false, "show build plan without executing targets")
+	buildCmd.Flags().Bool("no-cache", false, "disable the declared-input build cache")
 	buildCmd.Flags().Bool("container", false, "build in a temporary container")
 	buildCmd.Flags().String("runtime", "docker", "container runtime to use: docker or podman")
 	viper.BindPFlag("build.target", buildCmd.Flags().Lookup("target"))

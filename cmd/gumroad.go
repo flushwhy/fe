@@ -32,11 +32,11 @@ Authentication is handled by the installed Gumroad CLI.`,
 		}
 		version, _ := cmd.Flags().GetString("version")
 		if version == "" {
-			version = cfg.Butler.Userversion
+			version = cfg.Release.Version
 		}
 		directory, _ := cmd.Flags().GetString("dir")
 		if directory == "" {
-			directory = cfg.Butler.Directory
+			directory = cfg.Build.OutputDir
 		}
 		productID, files, err := gumroad.ValidateRelease(version, directory, cfg.Gumroad.Stable)
 		if err != nil {
@@ -76,7 +76,7 @@ Authentication is handled by the installed Gumroad CLI.`,
 func init() {
 	gumroadCmd.AddCommand(gumroadReleaseCmd)
 	rootCmd.AddCommand(gumroadCmd)
-	gumroadReleaseCmd.Flags().String("version", "", "stable release version (defaults to butler.userversion)")
-	gumroadReleaseCmd.Flags().String("dir", "", "artifact directory (defaults to butler.directory)")
+	gumroadReleaseCmd.Flags().String("version", "", "stable release version (defaults to release.version)")
+	gumroadReleaseCmd.Flags().String("dir", "", "artifact directory (defaults to build.output_dir)")
 	gumroadReleaseCmd.Flags().Bool("dry-run", false, "inspect the Gumroad product and show the upload plan without uploading")
 }
