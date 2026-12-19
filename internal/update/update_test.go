@@ -41,11 +41,15 @@ func TestDetectRequiresPackageOwnership(t *testing.T) {
 	d := Detector{
 		GOOS: "linux", Executable: "/usr/local/bin/fe",
 		LookPath: func(name string) (string, error) {
-			if name == "apt-get" || name == "dpkg-query" { return "/usr/bin/"+name, nil }
+			if name == "apt-get" || name == "dpkg-query" {
+				return "/usr/bin/" + name, nil
+			}
 			return "", errors.New("not found")
 		},
 		Run: func(_ context.Context, name string, args ...string) ([]byte, error) {
-			if len(args) > 0 && args[0] == "-S" { return []byte("other: /usr/local/bin/fe\n"), nil }
+			if len(args) > 0 && args[0] == "-S" {
+				return []byte("other: /usr/local/bin/fe\n"), nil
+			}
 			return []byte("0.8.0"), nil
 		},
 	}
@@ -54,24 +58,40 @@ func TestDetectRequiresPackageOwnership(t *testing.T) {
 	}
 }
 
-
 func TestDetectChocolateyUsesInstalledPackageMetadata(t *testing.T) {
 	root := t.TempDir()
 	payload := filepath.Join(root, "lib", "fe", "tools", "fe.exe")
 	shim := filepath.Join(root, "bin", "fe.exe")
-	if err := os.MkdirAll(filepath.Dir(payload), 0755); err != nil { t.Fatal(err) }
-	if err := os.MkdirAll(filepath.Dir(shim), 0755); err != nil { t.Fatal(err) }
-	if err := os.WriteFile(payload, []byte("binary"), 0600); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(filepath.Dir(payload), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(shim), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(payload, []byte("binary"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	nuspec := filepath.Join(root, "lib", "fe", "fe.nuspec")
-	if err := os.WriteFile(nuspec, []byte("<package><metadata><id>fe</id><version>0.8.0</version></metadata></package>"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(nuspec, []byte("<package><metadata><id>fe</id><version>0.8.0</version></metadata></package>"), 0600); err != nil {
+		t.Fatal(err)
+	}
 
 	d := Detector{
 		GOOS: "windows", Executable: shim,
-		Env: func(name string) string { if name == "ChocolateyInstall" { return root }; return "" },
+		Env: func(name string) string {
+			if name == "ChocolateyInstall" {
+				return root
+			}
+			return ""
+		},
 	}
 	got, err := d.Detect(context.Background(), Chocolatey)
-	if err != nil { t.Fatal(err) }
-	if got.Method != Chocolatey || got.PackageVersion != "0.8.0" { t.Fatalf("unexpected detection: %#v", got) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Method != Chocolatey || got.PackageVersion != "0.8.0" {
+		t.Fatalf("unexpected detection: %#v", got)
+	}
 
 	d.Executable = filepath.Join(root, "other", "fe.exe")
 	if _, err := d.Detect(context.Background(), Chocolatey); err == nil {
@@ -83,7 +103,9 @@ func TestDetectAutoDoesNotGuessDirectBinary(t *testing.T) {
 	d := Detector{
 		GOOS: "linux", Executable: "/usr/local/bin/fe",
 		LookPath: func(name string) (string, error) {
-			if name == "apt-get" || name == "dpkg-query" { return "/usr/bin/"+name, nil }
+			if name == "apt-get" || name == "dpkg-query" {
+				return "/usr/bin/" + name, nil
+			}
 			return "", errors.New("not found")
 		},
 		Run: func(context.Context, string, ...string) ([]byte, error) {
@@ -95,26 +117,34 @@ func TestDetectAutoDoesNotGuessDirectBinary(t *testing.T) {
 	}
 }
 
-
 func TestPackageCandidateParsers(t *testing.T) {
 	choco, err := parseChocolateyCandidate([]byte("fe|0.4.0\nfe|0.8.0\nother|9.9.9\n"))
-	if err != nil || choco != "0.8.0" { t.Fatalf("Chocolatey candidate = %q, %v", choco, err) }
+	if err != nil || choco != "0.8.0" {
+		t.Fatalf("Chocolatey candidate = %q, %v", choco, err)
+	}
 
 	brew, err := parseHomebrewCandidate([]byte(`{"formulae":[{"full_name":"flushwhy/tap/fe","versions":{"stable":"0.8.0"}}]}`))
-	if err != nil || brew != "0.8.0" { t.Fatalf("Homebrew candidate = %q, %v", brew, err) }
+	if err != nil || brew != "0.8.0" {
+		t.Fatalf("Homebrew candidate = %q, %v", brew, err)
+	}
 	if _, err := parseHomebrewCandidate([]byte(`{"formulae":[{"full_name":"homebrew/core/fe","versions":{"stable":"9.9.9"}}]}`)); err == nil {
 		t.Fatal("accepted an unrelated Homebrew formula")
 	}
 
 	apt, err := parseAPTCandidate([]byte("fe:\n  Installed: 0.6.0\n  Candidate: 0.8.0\n"))
-	if err != nil || apt != "0.8.0" { t.Fatalf("APT candidate = %q, %v", apt, err) }
+	if err != nil || apt != "0.8.0" {
+		t.Fatalf("APT candidate = %q, %v", apt, err)
+	}
 	if _, err := parseAPTCandidate([]byte("fe:\n  Installed: 0.6.0\n  Candidate: (none)\n")); err == nil {
 		t.Fatal("expected missing APT candidate to fail")
 	}
 }
 
 func TestCompareVersions(t *testing.T) {
-	tests := []struct { a, b string; want int }{
+	tests := []struct {
+		a, b string
+		want int
+	}{
 		{"0.8.0", "0.7.9", 1},
 		{"v0.8.0", "0.8.0", 0},
 		{"0.8.0", "0.8.1", -1},
@@ -135,14 +165,20 @@ func TestCompareVersions(t *testing.T) {
 }
 
 func TestUpdateCommand(t *testing.T) {
-	tests := []struct { method Method; name string; args []string }{
+	tests := []struct {
+		method Method
+		name   string
+		args   []string
+	}{
 		{Chocolatey, "choco", []string{"upgrade", "fe", "-y", "--no-progress"}},
 		{Homebrew, "brew", []string{"upgrade", "flushwhy/tap/fe"}},
 		{APT, "sudo", []string{"apt-get", "install", "--only-upgrade", "fe"}},
 	}
 	for _, test := range tests {
 		got, err := UpdateCommand(test.method, "stable")
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		if got.Name != test.name || !reflect.DeepEqual(got.Args, test.args) {
 			t.Errorf("%s command = %#v", test.method, got)
 		}
@@ -203,5 +239,64 @@ func TestDetectAutoRejectsAmbiguousPackageOwnership(t *testing.T) {
 
 	if _, err := d.Detect(context.Background(), Auto); err == nil || !strings.Contains(err.Error(), "multiple package managers") {
 		t.Fatalf("expected ambiguous ownership to be rejected, got %v", err)
+	}
+}
+
+func TestDetectAdditionalWindowsInstallMethods(t *testing.T) {
+	cases := []struct {
+		method Method
+		path   string
+	}{{WinGet, `C:\Users\user\AppData\Local\Microsoft\WinGet\Packages\Flushwhy.Fe_x64\fe.exe`}, {Scoop, `C:\Users\user\scoop\apps\fe\current\fe.exe`}, {MicrosoftStore, `C:\Program Files\WindowsApps\Flushwhy.Fe_1.0.0_x64\fe.exe`}}
+	for _, tc := range cases {
+		d := Detector{GOOS: "windows", Executable: tc.path}
+		got, err := d.Detect(context.Background(), tc.method)
+		if err != nil || got.Method != tc.method {
+			t.Errorf("%s: %#v %v", tc.method, got, err)
+		}
+	}
+}
+func TestDetectInnoSetupInstall(t *testing.T) {
+	root := t.TempDir()
+	exe := filepath.Join(root, "fe.exe")
+	if err := os.WriteFile(filepath.Join(root, "unins000.exe"), []byte("stub"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d := Detector{GOOS: "windows", Executable: exe}
+	got, err := d.Detect(context.Background(), InnoSetup)
+	if err != nil || got.Method != InnoSetup {
+		t.Fatalf("%#v %v", got, err)
+	}
+}
+func TestDetectRPMInstall(t *testing.T) {
+	d := Detector{GOOS: "linux", Executable: "/usr/bin/fe", LookPath: func(string) (string, error) { return "/usr/bin/rpm", nil }, Run: func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if args[0] == "-qf" {
+			return []byte("fe-1.0-1.x86_64"), nil
+		}
+		return []byte("1.0-1"), nil
+	}}
+	got, err := d.Detect(context.Background(), RPM)
+	if err != nil || got.Method != RPM || got.PackageVersion != "1.0-1" {
+		t.Fatalf("%#v %v", got, err)
+	}
+}
+func TestUpgradeInstructionsCoverNewMethods(t *testing.T) {
+	for _, m := range []Method{RPM, WinGet, Scoop, InnoSetup, MicrosoftStore} {
+		if UpgradeInstructions(m) == "" {
+			t.Errorf("missing instructions for %s", m)
+		}
+	}
+}
+
+func TestUpdateCommandsForWingetScoopRPM(t *testing.T) {
+	cases := []struct {
+		m    Method
+		name string
+		args []string
+	}{{RPM, "sudo", []string{"dnf", "upgrade", "fe", "-y"}}, {WinGet, "winget", []string{"upgrade", "--id", "Flushwhy.Fe", "--exact"}}, {Scoop, "scoop", []string{"update", "fe"}}}
+	for _, tc := range cases {
+		got, err := UpdateCommand(tc.m, "stable")
+		if err != nil || got.Name != tc.name || !reflect.DeepEqual(got.Args, tc.args) {
+			t.Errorf("%s: %#v %v", tc.m, got, err)
+		}
 	}
 }

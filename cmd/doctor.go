@@ -13,6 +13,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var doctorFix bool
+var doctorDryRun bool
+
 var doctorCmd = &cobra.Command{
 	Use:   "doctor",
 	Short: "Check that required tools are installed and configs are correct.",
@@ -37,6 +40,24 @@ Run 'fe add <tool>' to fix most issues.`,
 		}
 		results := doctor.Run()
 		results = append(results, feProjectChecks()...)
+		root, _ := os.Getwd()
+		results = append(results, doctor.CheckGeneratedUntracked(root))
+		if doctorFix {
+			root, _ := os.Getwd()
+			messages, fixErr := doctor.ApplyFixes(root, results, doctorDryRun)
+			if fixErr != nil {
+				return fixErr
+			}
+			for _, message := range messages {
+				fmt.Fprintln(cmd.OutOrStdout(), "  "+message)
+			}
+			if doctorDryRun {
+				fmt.Fprintln(cmd.OutOrStdout(), "Dry run: no files changed.")
+			}
+			results = doctor.Run()
+			results = append(results, feProjectChecks()...)
+			results = append(results, doctor.CheckGeneratedUntracked(root))
+		}
 		allOK := doctor.Print(results)
 		if !allOK {
 			return &ui.CommandError{
@@ -50,6 +71,8 @@ Run 'fe add <tool>' to fix most issues.`,
 
 func init() {
 	rootCmd.AddCommand(doctorCmd)
+	doctorCmd.Flags().BoolVar(&doctorFix, "fix", false, "apply safe, targeted repairs for supported blockers")
+	doctorCmd.Flags().BoolVar(&doctorDryRun, "dry-run", false, "show repair actions without changing files (requires --fix)")
 }
 
 func feProjectChecks() []doctor.Result {
@@ -61,20 +84,20 @@ func feProjectChecks() []doctor.Result {
 	for i, target := range cfg.Build.Targets {
 		if target.Platform == "" || target.Cmd == "" {
 			results = append(results, doctor.Result{
-				Name: fmt.Sprintf("build.targets[%d]", i),
-				OK: false,
+				Name:    fmt.Sprintf("build.targets[%d]", i),
+				OK:      false,
 				Message: "platform and cmd must both be set",
-				Fix: "set platform and cmd for each build target in .fe.yaml",
+				Fix:     "set platform and cmd for each build target in .fe.yaml",
 			})
 		}
 	}
 	if cfg.Pack.Input != "" && cfg.Pack.Input != "assets/sprites" {
 		if info, err := os.Stat(cfg.Pack.Input); err != nil || !info.IsDir() {
 			results = append(results, doctor.Result{
-				Name: "pack input",
-				OK: false,
+				Name:    "pack input",
+				OK:      false,
 				Message: fmt.Sprintf("configured path %q is not an accessible directory", cfg.Pack.Input),
-				Fix: "correct pack.input in .fe.yaml or create the directory",
+				Fix:     "correct pack.input in .fe.yaml or create the directory",
 			})
 		}
 	}
@@ -82,20 +105,20 @@ func feProjectChecks() []doctor.Result {
 		path, err := exec.LookPath(cfg.Godot.Executable)
 		if err != nil {
 			results = append(results, doctor.Result{
-				Name: "Godot executable",
-				OK: false,
+				Name:    "Godot executable",
+				OK:      false,
 				Message: fmt.Sprintf("%q not found in PATH", cfg.Godot.Executable),
-				Fix: "install Godot or set godot.executable in .fe.yaml",
+				Fix:     "install Godot or set godot.executable in .fe.yaml",
 			})
 		} else {
 			results = append(results, doctor.Result{Name: "Godot executable", OK: true, Message: path})
 		}
 		if _, err := os.Stat(filepath.Join(".", "export_presets.cfg")); err != nil {
 			results = append(results, doctor.Result{
-				Name: "Godot export presets",
-				OK: true,
+				Name:    "Godot export presets",
+				OK:      true,
 				Message: "not configured (only required for exports)",
-				Fix: "create export presets in the Godot editor when you are ready to export",
+				Fix:     "create export presets in the Godot editor when you are ready to export",
 			})
 		} else {
 			results = append(results, doctor.Result{Name: "Godot export presets", OK: true, Message: "export_presets.cfg found"})

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flushwhy/fe/internal/publish"
 	"github.com/spf13/cobra"
 )
 
@@ -62,8 +63,60 @@ var manifestCmd = &cobra.Command{
 	},
 }
 
+func addPublisherManifestCommands() {
+	for _, kind := range []string{"steamworks", "winget", "scoop"} {
+		kind := kind
+		sub := &cobra.Command{Use: kind, Short: "Generate a " + kind + " manifest for review.", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
+			ver, _ := cmd.Flags().GetString("version")
+			url, _ := cmd.Flags().GetString("url")
+			hash, _ := cmd.Flags().GetString("sha256")
+			arch, _ := cmd.Flags().GetString("arch")
+			name, _ := cmd.Flags().GetString("name")
+			output, _ := cmd.Flags().GetString("output")
+			dry, _ := cmd.Flags().GetBool("dry-run")
+			if ver == "" || (kind != "steamworks" && (url == "" || hash == "")) {
+				return fmt.Errorf("--version is required; --url and --sha256 are required for %s", kind)
+			}
+			m := publish.Manifest{Version: ver, URL: url, SHA256: hash, Architecture: arch, Description: "Fe developer workflow CLI"}
+			var data string
+			switch kind {
+			case "steamworks":
+				data = publish.Steamworks(m)
+			case "winget":
+				data = publish.WinGet(m, name)
+			case "scoop":
+				data = publish.Scoop(m, name)
+			}
+			if dry {
+				fmt.Fprint(cmd.OutOrStdout(), data)
+				return nil
+			}
+			if output == "" {
+				return fmt.Errorf("--output is required unless --dry-run is used")
+			}
+			if err := os.MkdirAll(filepath.Dir(output), 0755); err != nil {
+				return err
+			}
+			if err := os.WriteFile(output, []byte(data), 0644); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Wrote %s manifest to %s\n", kind, output)
+			return nil
+		}}
+		sub.Flags().String("version", "", "release version")
+		sub.Flags().String("url", "", "installer or archive URL")
+		sub.Flags().String("sha256", "", "artifact SHA-256")
+		sub.Flags().String("arch", "x64", "architecture")
+		sub.Flags().String("name", "fe.exe", "executable or package name")
+		sub.Flags().String("output", "", "write generated manifest to this file")
+		sub.Flags().Bool("dry-run", false, "print generated manifest without writing a file")
+		manifestCmd.AddCommand(sub)
+	}
+}
+
 func init() {
 	rootCmd.AddCommand(manifestCmd)
+	addPublisherManifestCommands()
 	manifestCmd.Flags().String("dir", "", "artifact directory (defaults to build.output_dir)")
 	manifestCmd.Flags().String("output", "", "manifest path (defaults to <dir>/artifact-manifest.json)")
 	manifestCmd.Flags().String("version", "", "artifact version (defaults to release.version)")
