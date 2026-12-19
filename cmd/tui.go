@@ -122,6 +122,7 @@ var projectItems = []menuItem{
 	{"add ols", "Wire up OLS for Odin", "add", []string{"ols"}},
 	{"add zls", "Wire up ZLS for Zig", "add", []string{"zls"}},
 	{"add gopls", "Wire up gopls for Go", "add", []string{"gopls"}},
+	{"add luals", "Wire up Lua Language Server", "add", []string{"luals"}},
 }
 
 var shipItems = []menuItem{
@@ -489,7 +490,7 @@ func (m tuiModel) viewCompact() string {
 		} else {
 			b.WriteString(styleSuccess.Render("✓ Done"))
 		}
-		b.WriteString(styleDim.Render("  " + m.lastDur.Round(time.Millisecond).String()) + "\n\n")
+		b.WriteString(styleDim.Render("  "+m.lastDur.Round(time.Millisecond).String()) + "\n\n")
 		output := strings.TrimSpace(m.lastOutput)
 		if output == "" {
 			output = "(no output)"

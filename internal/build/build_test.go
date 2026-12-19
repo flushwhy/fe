@@ -259,3 +259,20 @@ func TestRunInvalidatesCacheWhenDeclaredOutputMissingOrModified(t *testing.T) {
 		t.Fatalf("calls after modified output=%d, want 3", calls)
 	}
 }
+
+func TestRunHooksExecutesAndDryRunSkips(t *testing.T) {
+	var ran []string
+	runner := func(command string) error { ran = append(ran, command); return nil }
+	if err := RunHooks([]string{`tool "two words"`}, true, runner); err != nil {
+		t.Fatal(err)
+	}
+	if len(ran) != 0 {
+		t.Fatalf("dry run executed hooks: %#v", ran)
+	}
+	if err := RunHooks([]string{`tool "two words"`}, false, runner); err != nil {
+		t.Fatal(err)
+	}
+	if len(ran) != 1 || ran[0] != `tool "two words"` {
+		t.Fatalf("unexpected hooks: %#v", ran)
+	}
+}

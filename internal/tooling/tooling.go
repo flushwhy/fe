@@ -19,11 +19,14 @@ const (
 	ToolOLS    Tool = "ols"
 	ToolZLS    Tool = "zls"
 	ToolGopls  Tool = "gopls"
+	ToolLuaLS  Tool = "luals"
 )
 
-var SupportedTools = []Tool{ToolClangd, ToolOLS, ToolZLS, ToolGopls}
+var SupportedTools = []Tool{ToolClangd, ToolOLS, ToolZLS, ToolGopls, ToolLuaLS}
 
-func Add(tool Tool) error {
+func Add(tool Tool) error { return AddWithOptions(tool, false, "") }
+
+func AddWithOptions(tool Tool, force bool, library string) error {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("could not get working directory: %w", err)
@@ -42,6 +45,8 @@ func Add(tool Tool) error {
 		err = addZLS(cwd)
 	case ToolGopls:
 		err = addGopls(cwd)
+	case ToolLuaLS:
+		err = AddLuaLS(cwd, library, force)
 	default:
 		return fmt.Errorf("unsupported tool %q — supported: %s", tool, supportedList())
 	}
@@ -76,7 +81,6 @@ func addClangd(root string) error {
 	if err != nil {
 		return err
 	}
-
 
 	fmt.Println()
 	printClangdNextSteps(root)
@@ -341,7 +345,9 @@ ui:
 // ── helpers ───────────────────────────────────────────────────────────────────
 
 func writeFileWithBackup(path string, content []byte) error {
-	if err := rejectSymlink(path); err != nil { return err }
+	if err := rejectSymlink(path); err != nil {
+		return err
+	}
 	if _, err := os.Stat(path); err == nil {
 		bak := path + ".bak"
 		if err := os.Rename(path, bak); err != nil {
@@ -373,4 +379,37 @@ func supportedList() string {
 		names[i] = string(t)
 	}
 	return strings.Join(names, ", ")
+}
+
+// AddLuaLS writes a Lua Language Server workspace configuration. Existing
+// user configuration is protected unless force is explicitly requested.
+func AddLuaLS(root, library string, force bool) error {
+	path := filepath.Join(root, ".luarc.json")
+	if err := rejectSymlink(path); err != nil {
+		return err
+	}
+	if _, err := os.Stat(path); err == nil && !force {
+		return fmt.Errorf(".luarc.json already exists; use --force to overwrite it")
+	} else if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	workspace := map[string]any{"checkThirdParty": false, "library": []string{}}
+	if library != "" {
+		workspace["library"] = []string{library}
+	}
+	cfg := map[string]any{
+		"$schema":     "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+		"runtime":     map[string]any{"version": "Lua 5.4"},
+		"workspace":   workspace,
+		"diagnostics": map[string]any{"globals": []string{}},
+		"telemetry":   map[string]any{"enable": false},
+	}
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, append(data, '\n'), 0644); err != nil {
+		return fmt.Errorf("writing .luarc.json: %w", err)
+	}
+	return nil
 }

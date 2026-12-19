@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/flushwhy/fe/internal/config"
 	"github.com/flushwhy/fe/internal/tty"
@@ -35,7 +36,7 @@ var rootCmd = &cobra.Command{
     fe clean --all                    clean all registered projects
     fe template list                 list available remote templates
     fe template update <id>          refresh a cached template
-    fe add <tool>                     wire up LSP/editor tooling (clangd, ols, zls, gopls)
+    fe add <tool>                     wire up LSP/editor tooling (clangd, ols, zls, gopls, luals)
     fe inspect [path]                detect project types and ecosystem markers
     fe project status [--json]       report project context for editor integrations
     fe setup [path]                  check project tool requirements
@@ -45,7 +46,7 @@ var rootCmd = &cobra.Command{
     fe check [path]                   run available language-aware static analyzers
 
   Development loop:
-    fe watch                          detect a workspace, watch files, and rebuild C++ changes
+    fe watch                          detect a workspace, watch files, and rebuild project changes
 
   Godot workflow glue:
     fe godot engines                  detect installed Godot versions
@@ -89,7 +90,18 @@ Config priority: env vars > .fe.yaml > conventions > defaults`,
 }
 
 func Execute() {
+	rootCmd.Long = strings.TrimRight(rootCmd.Long, "\n") + pluginHelpFooter()
 	if err := rootCmd.Execute(); err != nil {
+		args := os.Args[1:]
+		if strings.Contains(err.Error(), "unknown command") && len(args) > 0 {
+			found, code, pluginErr := runPlugin(args[0], args[1:], os.Getenv("PATH"), os.Stdin, os.Stdout, os.Stderr)
+			if found {
+				if pluginErr != nil {
+					ui.WriteError(os.Stderr, pluginErr)
+				}
+				os.Exit(code)
+			}
+		}
 		ui.WriteError(os.Stderr, err)
 		os.Exit(1)
 	}

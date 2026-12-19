@@ -22,6 +22,28 @@ chmod +x fe
 sudo mv fe /usr/local/bin/
 ```
 
+### Windows
+
+Use the signed/portable release assets from the [GitHub releases page](https://github.com/flushwhy/fe/releases/latest). The Inno Setup installer is named `fe-<version>-windows-amd64-setup.exe` and adds Fe to PATH. Chocolatey is also supported:
+
+```powershell
+choco install fe
+```
+
+### RPM-based Linux
+
+On Fedora, RHEL, openSUSE, and compatible distributions, install the matching RPM release asset:
+
+```sh
+sudo dnf install ./fe_VERSION_x86_64.rpm
+```
+
+Use `sudo zypper install ./fe_VERSION_x86_64.rpm` on openSUSE.
+
+### FreeBSD
+
+Download the matching FreeBSD release archive from the [GitHub releases page](https://github.com/flushwhy/fe/releases/latest), extract it, and place the `fe` executable somewhere on your PATH (for example `/usr/local/bin`).
+
 ### macOS
 
 Install with Homebrew:
@@ -87,7 +109,7 @@ Configuration values can also be supplied through environment variables. Environ
 
 | Command | Purpose |
 |---|---|
-| `fe init` | Create a project from a template. |
+| `fe init` | Create a project from a template; `fe init --from-existing` detects an existing project and drafts `.fe.yaml`. |
 | `fe setup` | Read-only check of required and optional project tools. |
 | `fe build` | Run configured build targets. |
 | `fe export` | Export configured Godot presets. |
@@ -106,10 +128,28 @@ Configuration values can also be supplied through environment variables. Environ
 | `fe add` | Configure editor and language-server tooling. |
 | `fe install` | Install Odin source packages. |
 | `fe check` | Run available language-aware static analyzers. |
-| `fe manifest` | Write an artifact inventory and SHA-256 checksums. |
+| `fe manifest` | Write an artifact inventory and SHA-256 checksums; `fe manifest steamworks`, `winget`, and `scoop` generate store/package manifests. |
+| `fe publish github` | Publish a GitHub release. |
+| `fe add luals` | Generate Lua Language Server workspace settings (`--library` adds a stub/library path; `--force` permits overwrite). |
 | `fe package` | Archive build artifacts as ZIP or tar.gz. |
 | `fe changelog` | Generate release notes from Git history and tags. |
 | `fe fix compile-commands` | Repair C/C++ compilation databases for clangd. |
+
+Build and release lifecycle hooks can be configured under `hooks` in `.fe.yaml`. Each hook is a list of command strings and runs without a shell, so quote arguments containing spaces:
+
+```yaml
+hooks:
+  pre_build:
+    - 'python tools/check.py --mode "quick check"'
+  post_build:
+    - 'python tools/report.py'
+  pre_release:
+    - 'python tools/verify_release.py'
+  post_release:
+    - 'python tools/announce.py'
+```
+
+`fe build --dry-run` prints hook argv without executing it. Unknown Fe subcommands can be supplied by executable `fe-<name>` plugins found on PATH; Fe forwards remaining arguments and returns the plugin exit code.
 
 Run `fe --help` or `fe <command> --help` for the available options.
 

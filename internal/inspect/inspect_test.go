@@ -136,3 +136,20 @@ func TestInspectCacheHitAndInvalidation(t *testing.T) {
 		t.Fatalf("expected invalidation: %v %v", hit, err)
 	}
 }
+
+func TestInspectDetectsXmakeAndSuggestsBuild(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "xmake.lua"), []byte("set_project('demo')\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	report, err := Inspect(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Projects) != 1 || report.Projects[0].Type != "Xmake" {
+		t.Fatalf("unexpected projects: %#v", report.Projects)
+	}
+	if len(report.Suggestions) != 1 || report.Suggestions[0].Command != "xmake" || !reflect.DeepEqual(report.Suggestions[0].Args, []string{"build"}) {
+		t.Fatalf("unexpected suggestions: %#v", report.Suggestions)
+	}
+}
