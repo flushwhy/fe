@@ -61,7 +61,16 @@ platform-only configurations remain supported.`,
 			if target != "" || platform != "" {
 				return fmt.Errorf("--target and --platform cannot be used with --container")
 			}
+			if dryRun {
+				if err := build.RunHooks(cfg.Hooks.PreBuild, true, nil); err != nil {
+					return err
+				}
+				return build.RunHooks(cfg.Hooks.PostBuild, true, nil)
+			}
 			if err := runConfiguredPreflight(cfg, "build"); err != nil {
+				return err
+			}
+			if err := build.RunHooks(cfg.Hooks.PreBuild, false, nil); err != nil {
 				return err
 			}
 			runtimeName, _ := cmd.Flags().GetString("runtime")
@@ -72,7 +81,7 @@ platform-only configurations remain supported.`,
 					Hint:    "check that Docker or Podman is running and review the container output above",
 				}
 			}
-			return nil
+			return build.RunHooks(cfg.Hooks.PostBuild, false, nil)
 		}
 
 		if project, projectErr := findGodotProject("."); projectErr == nil {
@@ -96,18 +105,30 @@ platform-only configurations remain supported.`,
 			return err
 		}
 		if dryRun {
-			return build.Run(cfg.Build, build.Options{Target: target, Platform: platform, DryRun: true, NoCache: noCache}, nil)
+			if err := build.RunHooks(cfg.Hooks.PreBuild, true, nil); err != nil {
+				return err
+			}
+			if err := build.Run(cfg.Build, build.Options{Target: target, Platform: platform, DryRun: true, NoCache: noCache}, nil); err != nil {
+				return err
+			}
+			return build.RunHooks(cfg.Hooks.PostBuild, true, nil)
 		}
 		// Validate configuration and selection before running user-configured checks.
 		if err := runConfiguredPreflight(cfg, "build"); err != nil {
 			return err
 		}
 
+		if err := build.RunHooks(cfg.Hooks.PreBuild, false, nil); err != nil {
+			return err
+		}
 		start := time.Now()
 		if err := build.Run(cfg.Build, build.Options{Target: target, Platform: platform, NoCache: noCache}, nil); err != nil {
 			return &ui.CommandError{Message: "one or more build targets failed", Cause: err, Hint: "review the failed target and compiler output above; run fe doctor to check common toolchain issues"}
 		}
 
+		if err := build.RunHooks(cfg.Hooks.PostBuild, false, nil); err != nil {
+			return err
+		}
 		ui.Elapsed(start)
 		return nil
 	},

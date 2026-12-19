@@ -1,0 +1,46 @@
+package cmd
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestRunPluginDiscoversForwardsArgsAndReturnsExitCode(t *testing.T) {
+	dir := t.TempDir()
+	plugin := filepath.Join(dir, "fe-example")
+	script := "#!/bin/sh\nprintf '%s|%s' \"$1\" \"$2\"\nexit 7\n"
+	if err := os.WriteFile(plugin, []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	var stdout, stderr bytes.Buffer
+	found, code, err := runPlugin("example", []string{"hello", "two words"}, os.Getenv("PATH"), strings.NewReader(""), &stdout, &stderr)
+	if err != nil || !found || code != 7 {
+		t.Fatalf("found=%v code=%d err=%v", found, code, err)
+	}
+	if stdout.String() != "hello|two words" {
+		t.Fatalf("args not forwarded: %q", stdout.String())
+	}
+}
+
+func TestFindPluginReturnsFalseWhenMissing(t *testing.T) {
+	if path, err := findPlugin("missing", t.TempDir()); err != nil || path != "" {
+		t.Fatalf("path=%q err=%v", path, err)
+	}
+}
+
+func TestDiscoveredPluginsListsExecutableFeCommands(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"fe-alpha", "fe-beta", "not-a-plugin"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := discoveredPlugins(dir)
+	if strings.Join(got, ",") != "alpha,beta" {
+		t.Fatalf("unexpected plugins: %#v", got)
+	}
+}

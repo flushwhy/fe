@@ -75,7 +75,21 @@ CI example:
 			}
 		}
 		if dryRun {
+			if hookErr := build.RunHooks(cfg.Hooks.PreRelease, true, nil); hookErr != nil {
+				return hookErr
+			}
+			if !skipBuild {
+				if hookErr := build.RunHooks(cfg.Hooks.PreBuild, true, nil); hookErr != nil {
+					return hookErr
+				}
+				if hookErr := build.RunHooks(cfg.Hooks.PostBuild, true, nil); hookErr != nil {
+					return hookErr
+				}
+			}
 			printReleaseGitState(gitState)
+			if hookErr := build.RunHooks(cfg.Hooks.PostRelease, true, nil); hookErr != nil {
+				return hookErr
+			}
 			planErr := printReleasePlan(cfg, skipBuild, skipPack, skipBmp, gumroadRequested, updateRepoRequested, channelSuffix, changelogOutput, packageFormat, packageOutput)
 			if gitErr := validateReleaseGit(gitState, allowDirty, allowUnpushed); gitErr != nil {
 				fmt.Printf("Git preflight: %v\n", gitErr)
@@ -118,6 +132,9 @@ CI example:
 		if err := runConfiguredPreflight(cfg, "release"); err != nil {
 			return err
 		}
+		if err := build.RunHooks(cfg.Hooks.PreRelease, dryRun, nil); err != nil {
+			return err
+		}
 
 		ui.Title("Release Pipeline")
 		start := time.Now()
@@ -140,6 +157,9 @@ CI example:
 		ui.Step(stepNumber, totalSteps, "Build / export")
 		stepNumber++
 		if !skipBuild {
+			if err := build.RunHooks(cfg.Hooks.PreBuild, false, nil); err != nil {
+				return err
+			}
 			if _, statErr := os.Stat("project.godot"); statErr == nil {
 				if err := godot.Export(".", cfg.Godot.Executable, cfg.Godot.OutputDir, "", exec.Command); err != nil {
 					return &ui.CommandError{
@@ -166,6 +186,9 @@ CI example:
 						Hint:    "review the failed target and compiler output above; run fe doctor to check the toolchain",
 					}
 				}
+			}
+			if err := build.RunHooks(cfg.Hooks.PostBuild, false, nil); err != nil {
+				return err
 			}
 		} else {
 			ui.Dim("skipped")
@@ -335,6 +358,9 @@ CI example:
 		}
 
 		fmt.Println()
+		if err := build.RunHooks(cfg.Hooks.PostRelease, false, nil); err != nil {
+			return err
+		}
 		ui.OK("Release complete")
 		ui.Elapsed(start)
 		return nil

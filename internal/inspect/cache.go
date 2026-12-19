@@ -53,7 +53,7 @@ func InspectCached(root string, bypass bool) (*Report, bool, error) {
 	return report, false, nil
 }
 func projectFingerprint(root string) (string, error) {
-	names := []string{".fe.yaml", ".fe.yml", "fe.yaml", "fe.yml", "go.mod", "go.sum", "Cargo.toml", "Cargo.lock", "package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "pyproject.toml", "poetry.lock", "Pipfile.lock", "requirements.txt", "CMakeLists.txt", "Makefile", "project.godot", "blender_manifest.toml"}
+	names := []string{".fe.yaml", ".fe.yml", "fe.yaml", "fe.yml", "go.mod", "go.sum", "Cargo.toml", "Cargo.lock", "package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "pyproject.toml", "poetry.lock", "Pipfile.lock", "requirements.txt", "CMakeLists.txt", "Makefile", "xmake.lua", "project.godot", "blender_manifest.toml"}
 	sort.Strings(names)
 	h := sha256.New()
 	for _, name := range names {

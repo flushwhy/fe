@@ -82,21 +82,32 @@ func Inspect(root string) (*Report, error) {
 		reported := false
 		switch entry.Name() {
 		case "go.mod":
-			add("Go", rel); reported = true
+			add("Go", rel)
+			reported = true
 		case "Cargo.toml":
-			add("Rust", rel); reported = true
+			add("Rust", rel)
+			reported = true
 		case "pyproject.toml", "requirements.txt", "Pipfile", "setup.py":
-			add("Python", rel); reported = true
+			add("Python", rel)
+			reported = true
 		case "package.json":
-			add("Node.js", rel); reported = true
+			add("Node.js", rel)
+			reported = true
 		case "CMakeLists.txt", "Makefile":
-			add("C/C++", rel); reported = true
+			add("C/C++", rel)
+			reported = true
+		case "xmake.lua":
+			add("Xmake", rel)
+			reported = true
 		case "project.godot":
-			add("Godot", rel); reported = true
+			add("Godot", rel)
+			reported = true
 		case "blender_manifest.toml":
-			add("Blender add-on", rel); reported = true
+			add("Blender add-on", rel)
+			reported = true
 		case "engine.json":
-			add("O3DE", rel); reported = true
+			add("O3DE", rel)
+			reported = true
 		}
 		if reported {
 			return nil
@@ -158,6 +169,8 @@ func suggestBuild(project Project) []BuildSuggestion {
 			Args:        []string{"build", "./..."},
 			Reason:      "compiles all Go packages in the module; it does not guarantee a distributable executable",
 		}}
+	case "Xmake":
+		return []BuildSuggestion{{ProjectType: "Xmake", Command: "xmake", Args: []string{"build"}, Reason: "builds the default target using the project's Xmake configuration"}}
 	case "Rust":
 		return []BuildSuggestion{{
 			ProjectType: "Rust",

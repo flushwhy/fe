@@ -188,7 +188,6 @@ func TestFindCompileCommandsDir(t *testing.T) {
 	})
 }
 
-
 func TestConfigWritersRejectSymlinks(t *testing.T) {
 	if os.PathSeparator == '\\' {
 		t.Skip("symlink creation may require elevated privileges on Windows")
@@ -200,8 +199,8 @@ func TestConfigWritersRejectSymlinks(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		name string
-		file string
+		name  string
+		file  string
 		write func(string) error
 	}{
 		{"ols", "ols.json", addOLS},
@@ -282,5 +281,50 @@ func TestConfigureClangd(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(customRoot, ".clangd"))
 	if err != nil || string(got) != custom {
 		t.Fatalf("custom .clangd changed: %q, %v", got, err)
+	}
+}
+
+func TestAddLuaLS(t *testing.T) {
+	root := t.TempDir()
+	if err := AddLuaLS(root, "", false); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, ".luarc.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg["runtime"] == nil || cfg["workspace"] == nil {
+		t.Fatalf("missing Lua workspace defaults: %s", data)
+	}
+	if err := AddLuaLS(root, "", false); err == nil {
+		t.Fatal("expected overwrite refusal")
+	}
+	if err := AddLuaLS(root, "", true); err != nil {
+		t.Fatalf("force should replace config: %v", err)
+	}
+}
+
+func TestAddLuaLSIncludesStubLibrary(t *testing.T) {
+	root := t.TempDir()
+	library := filepath.Join(root, "stubs")
+	if err := AddLuaLS(root, library, false); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, ".luarc.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	workspace := cfg["workspace"].(map[string]any)
+	libs := workspace["library"].([]any)
+	if len(libs) != 1 || libs[0] != library {
+		t.Fatalf("unexpected workspace library: %#v", libs)
 	}
 }

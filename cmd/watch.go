@@ -17,7 +17,7 @@ var watchCmd = &cobra.Command{
 	Use:   "watch",
 	Short: "Watch a workspace and automate its development loop.",
 	Long: `Detects an O3DE project or Gem from its manifests and watches source files.
-C++ changes trigger an incremental CMake build. Lua and asset changes are
+Source changes trigger an incremental CMake build when configured. Lua and asset changes are
 reported for O3DE's existing Asset Processor/reload pipeline; Fe does not
 restart the editor or claim to hot-reload native C++ modules.
 
@@ -84,7 +84,7 @@ func runWatch(cmd *cobra.Command, args []string) error {
 	if buildDir != "" {
 		fmt.Printf("C++ build directory: %s\n", buildDir)
 	} else {
-		fmt.Println("No configured CMake build found; C++ changes will be reported but not built. Pass --build-dir to enable builds.")
+		fmt.Println("No configured CMake build found; source changes will be reported but not built. Pass --build-dir to enable builds.")
 	}
 	fmt.Println("Press Ctrl-C to stop.")
 	var pending []string
@@ -152,7 +152,7 @@ func runWatch(cmd *cobra.Command, args []string) error {
 			}
 			if hasCPP {
 				if buildDir == "" {
-					fmt.Println("C++ changed; configure a CMake build and pass --build-dir to enable automatic builds.")
+					fmt.Println("Source changed; configure a CMake build and pass --build-dir to enable automatic builds.")
 				} else if !building {
 					building = true
 					if err := runWatchBuild(cmd.Context(), buildDir, targets); err != nil {

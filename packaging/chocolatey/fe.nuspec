@@ -8,6 +8,9 @@
     <owners>flushwhy</owners>
     <licenseUrl>https://github.com/flushwhy/fe/blob/master/LICENSE</licenseUrl>
     <projectUrl>https://github.com/flushwhy/fe</projectUrl>
+    <docsUrl>https://github.com/flushwhy/fe/blob/master/docs/getting-started.md</docsUrl>
+    <bugTrackerUrl>https://github.com/flushwhy/fe/issues</bugTrackerUrl>
+    <iconUrl>https://github.com/flushwhy.png</iconUrl>
     <projectSourceUrl>https://github.com/flushwhy/fe</projectSourceUrl>
     <packageSourceUrl>https://github.com/flushwhy/fe/tree/master/packaging/chocolatey</packageSourceUrl>
     <releaseNotes>https://github.com/flushwhy/fe/blob/master/CHANGELOG.md</releaseNotes>

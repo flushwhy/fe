@@ -80,3 +80,22 @@ func TestInitFromExistingCreatesAndProtectsConfig(t *testing.T) {
 		t.Fatalf("force did not replace config:\\n%s", data)
 	}
 }
+
+func TestInitFromExistingSuggestsXmakeBuild(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	if err := os.WriteFile("xmake.lua", []byte("set_project('sample')\\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	rootCmd.SetArgs([]string{"init", "--from-existing"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(".fe.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `cmd: "xmake build"`) {
+		t.Fatalf("missing Xmake build target:\\n%s", data)
+	}
+}

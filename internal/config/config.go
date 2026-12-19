@@ -21,6 +21,15 @@ type Config struct {
 	Godot     GodotConfig     `mapstructure:"godot"`
 	Preflight PreflightConfig `mapstructure:"preflight"`
 	Updates   UpdatesConfig   `mapstructure:"updates"`
+	Hooks     HooksConfig     `mapstructure:"hooks"`
+}
+
+// HooksConfig defines optional argv-style lifecycle commands.
+type HooksConfig struct {
+	PreBuild    []string `mapstructure:"pre_build"`
+	PostBuild   []string `mapstructure:"post_build"`
+	PreRelease  []string `mapstructure:"pre_release"`
+	PostRelease []string `mapstructure:"post_release"`
 }
 
 // UpdatesConfig configures signed TUF update repository publishing. The

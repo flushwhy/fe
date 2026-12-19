@@ -331,3 +331,28 @@ func validateCachedOutput(t config.BuildTarget, record cacheRecord) bool {
 	hash := sha256.Sum256(data)
 	return int64(len(data)) == record.Output.Size && hex.EncodeToString(hash[:]) == record.Output.SHA256
 }
+
+// RunHooks executes lifecycle commands through the same quote-safe, shell-free
+// argv runner used by build targets. Dry runs print the parsed argv only.
+func RunHooks(commands []string, dryRun bool, runner Runner) error {
+	if runner == nil {
+		runner = DefaultRunner
+	}
+	for _, command := range commands {
+		argv, err := SplitCommand(command)
+		if err != nil {
+			return fmt.Errorf("parse hook %q: %w", command, err)
+		}
+		if len(argv) == 0 {
+			return fmt.Errorf("hook command cannot be empty")
+		}
+		if dryRun {
+			fmt.Printf("Hook (dry run): %#v\n", argv)
+			continue
+		}
+		if err := runner(command); err != nil {
+			return fmt.Errorf("hook %q failed: %w", argv[0], err)
+		}
+	}
+	return nil
+}

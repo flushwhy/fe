@@ -31,6 +31,8 @@ zls     — writes zls.json for the Zig Language Server.
 
 gopls   — writes .gopls.yaml workspace settings for Go.
 
+luals   — writes .luarc.json with Lua workspace defaults; optionally add --library <path>.
+
 Examples:
   cd myproject && fe add clangd
   cd myproject && fe fix compile-commands
@@ -56,12 +58,16 @@ Run fe add with no arguments in a terminal to choose a tool interactively.`, sup
 			}
 			toolName = string(selected)
 		}
-		return tooling.Add(tooling.Tool(toolName))
+		force, _ := cmd.Flags().GetBool("force")
+		library, _ := cmd.Flags().GetString("library")
+		return tooling.AddWithOptions(tooling.Tool(toolName), force, library)
 	},
 }
 
 func init() {
 	rootCmd.AddCommand(addCmd)
+	addCmd.Flags().Bool("force", false, "overwrite an existing generated configuration")
+	addCmd.Flags().String("library", "", "add a Lua stub or library directory to workspace.library")
 }
 
 func supportedTools() string {

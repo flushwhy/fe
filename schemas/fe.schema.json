@@ -12,6 +12,7 @@
       },"required":["cmd"],"additionalProperties":false}}
     },"additionalProperties":false},
     "release":{"type":"object","properties":{"version":{"type":"string"}},"additionalProperties":false},
+    "hooks":{"type":"object","properties":{"pre_build":{"type":"array","items":{"type":"string"}},"post_build":{"type":"array","items":{"type":"string"}},"pre_release":{"type":"array","items":{"type":"string"}},"post_release":{"type":"array","items":{"type":"string"}}},"additionalProperties":false},
     "butler":{"type":"object","deprecated":true,"properties":{"directory":{"type":"string"},"userversion":{"type":"string"}},"additionalProperties":false},
     "itchio":{"type":"object","properties":{"username":{"type":"string"},"game":{"type":"string"}},"additionalProperties":false},
     "gumroad":{"type":"object","properties":{"stable":{"type":"object","additionalProperties":{"type":"string"}}},"additionalProperties":false},
