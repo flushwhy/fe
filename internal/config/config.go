@@ -291,11 +291,6 @@ build:
 release:
   version: ""              # optional — or set FE_USERVERSION env var
 
-# Legacy compatibility only; prefer build.output_dir and release.version.
-# butler:
-#   directory: "builds"
-#   userversion: ""
-
 updates:
   # Optional: publish a signed TUF update repository from build artifacts.
   # product: "my-game"     # required to publish; the name update clients query for

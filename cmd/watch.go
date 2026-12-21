@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flushwhy/fe/internal/build"
+	"github.com/flushwhy/fe/internal/config"
 	"github.com/fsnotify/fsnotify"
 	"github.com/spf13/cobra"
 )
@@ -50,6 +52,13 @@ func runWatch(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	var feConfig *config.Config
+	if kind == "Fe project" {
+		feConfig, err = loadProjectConfig()
+		if err != nil {
+			return err
+		}
+	}
 	buildDir, _ := cmd.Flags().GetString("build-dir")
 	if buildDir != "" {
 		if !filepath.IsAbs(buildDir) {
@@ -58,7 +67,7 @@ func runWatch(cmd *cobra.Command, args []string) error {
 	} else {
 		buildDir = findWatchBuildDir(root)
 	}
-	if buildDir != "" {
+	if kind != "Fe project" && buildDir != "" {
 		if _, err := os.Stat(filepath.Join(buildDir, "CMakeCache.txt")); err != nil {
 			return fmt.Errorf("build directory %q is not a configured CMake build (CMakeCache.txt missing); pass --build-dir", buildDir)
 		}
@@ -66,6 +75,9 @@ func runWatch(cmd *cobra.Command, args []string) error {
 	targets, _ := cmd.Flags().GetStringArray("target")
 	ignoreDirs, _ := cmd.Flags().GetStringArray("ignore-dir")
 	ignoreDirs = append(ignoreDirs, args...)
+	if feConfig != nil && feConfig.Build.OutputDir != "" {
+		ignoreDirs = append(ignoreDirs, filepath.Base(filepath.Clean(feConfig.Build.OutputDir)))
+	}
 	debounce, _ := cmd.Flags().GetDuration("debounce")
 	if debounce < 0 {
 		return fmt.Errorf("--debounce cannot be negative")
@@ -81,7 +93,10 @@ func runWatch(cmd *cobra.Command, args []string) error {
 	}
 
 	fmt.Printf("Watching %s workspace: %s\n", kind, root)
-	if buildDir != "" {
+	if feConfig != nil {
+		fmt.Printf("Fe build targets: %d\n", len(feConfig.Build.Targets))
+		fmt.Println("Watching declared build inputs; .git, .fe/cache, and build.output_dir are ignored.")
+	} else if buildDir != "" {
 		fmt.Printf("C++ build directory: %s\n", buildDir)
 	} else {
 		fmt.Println("No configured CMake build found; source changes will be reported but not built. Pass --build-dir to enable builds.")
@@ -100,7 +115,7 @@ func runWatch(cmd *cobra.Command, args []string) error {
 			if !ok {
 				return nil
 			}
-			if event.Op& (fsnotify.Create|fsnotify.Write|fsnotify.Rename|fsnotify.Remove) == 0 {
+			if event.Op&(fsnotify.Create|fsnotify.Write|fsnotify.Rename|fsnotify.Remove) == 0 {
 				continue
 			}
 			if info, statErr := os.Stat(event.Name); statErr == nil && info.IsDir() && event.Op&fsnotify.Create != 0 {
@@ -113,7 +128,11 @@ func runWatch(cmd *cobra.Command, args []string) error {
 				continue
 			}
 			category := classifyWatchFile(event.Name)
-			if category == "" {
+			if feConfig != nil {
+				if !matchesDeclaredBuildInput(root, event.Name, feConfig.Build.Targets) {
+					continue
+				}
+			} else if category == "" {
 				continue
 			}
 			pending = append(pending, event.Name)
@@ -121,7 +140,10 @@ func runWatch(cmd *cobra.Command, args []string) error {
 				timer = time.NewTimer(debounce)
 			} else {
 				if !timer.Stop() {
-					select { case <-timer.C: default: }
+					select {
+					case <-timer.C:
+					default:
+					}
 				}
 				timer.Reset(debounce)
 			}
@@ -135,12 +157,28 @@ func runWatch(cmd *cobra.Command, args []string) error {
 			timerC = nil
 			changed := uniqueStrings(pending)
 			pending = nil
+			if feConfig != nil {
+				for _, file := range changed {
+					fmt.Printf("Changed build input: %s\n", file)
+				}
+				if len(feConfig.Build.Targets) == 0 {
+					fmt.Println("No build.targets configured; changes were detected but no build was run.")
+					continue
+				}
+				if err := build.Run(feConfig.Build, build.Options{}, build.DefaultRunner); err != nil {
+					fmt.Fprintf(os.Stderr, "Build failed: %v\n", err)
+				}
+				continue
+			}
 			hasCPP, hasLua, hasAsset := false, false, false
 			for _, file := range changed {
 				switch classifyWatchFile(file) {
-				case "cpp": hasCPP = true
-				case "lua": hasLua = true
-				case "asset": hasAsset = true
+				case "cpp":
+					hasCPP = true
+				case "lua":
+					hasLua = true
+				case "asset":
+					hasAsset = true
 				}
 				fmt.Printf("Changed: %s\n", file)
 			}
@@ -169,16 +207,33 @@ func runWatch(cmd *cobra.Command, args []string) error {
 
 func detectWatchWorkspace(path string) (string, string, error) {
 	abs, err := filepath.Abs(path)
-	if err != nil { return "", "", fmt.Errorf("resolve workspace: %w", err) }
+	if err != nil {
+		return "", "", fmt.Errorf("resolve workspace: %w", err)
+	}
 	info, err := os.Stat(abs)
-	if err != nil { return "", "", fmt.Errorf("inspect workspace %q: %w", abs, err) }
-	if !info.IsDir() { abs = filepath.Dir(abs) }
+	if err != nil {
+		return "", "", fmt.Errorf("inspect workspace %q: %w", abs, err)
+	}
+	if !info.IsDir() {
+		abs = filepath.Dir(abs)
+	}
 	for dir := abs; ; dir = filepath.Dir(dir) {
-		if fileExists(filepath.Join(dir, "project.json")) { return dir, "O3DE project", nil }
-		if fileExists(filepath.Join(dir, "gem.json")) { return dir, "O3DE Gem", nil }
-		if fileExists(filepath.Join(dir, "engine.json")) { return dir, "O3DE engine", nil }
+		if fileExists(filepath.Join(dir, ".fe.yaml")) || fileExists(filepath.Join(dir, ".fe.yml")) || fileExists(filepath.Join(dir, "fe.yaml")) {
+			return dir, "Fe project", nil
+		}
+		if fileExists(filepath.Join(dir, "project.json")) {
+			return dir, "O3DE project", nil
+		}
+		if fileExists(filepath.Join(dir, "gem.json")) {
+			return dir, "O3DE Gem", nil
+		}
+		if fileExists(filepath.Join(dir, "engine.json")) {
+			return dir, "O3DE engine", nil
+		}
 		parent := filepath.Dir(dir)
-		if parent == dir { break }
+		if parent == dir {
+			break
+		}
 	}
 	return "", "", fmt.Errorf("could not detect an O3DE project, Gem, or engine from %q (expected project.json, gem.json, or engine.json in this directory or a parent)", abs)
 }
@@ -192,7 +247,9 @@ func findWatchBuildDir(root string) string {
 		filepath.Join(root, "build", "macos"),
 	}
 	for _, candidate := range candidates {
-		if fileExists(filepath.Join(candidate, "CMakeCache.txt")) { return candidate }
+		if fileExists(filepath.Join(candidate, "CMakeCache.txt")) {
+			return candidate
+		}
 	}
 	return ""
 }
@@ -210,10 +267,16 @@ func addWatchTreeWithIgnores(watcher *fsnotify.Watcher, root string, extraIgnore
 		}
 	}
 	return filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-		if err != nil { return nil }
-		if entry.IsDir() && path != root && (watchDirIgnored(entry.Name(), extraIgnored) || ignored[strings.ToLower(entry.Name())]) { return filepath.SkipDir }
+		if err != nil {
+			return nil
+		}
+		if entry.IsDir() && path != root && (watchDirIgnored(entry.Name(), extraIgnored) || ignored[strings.ToLower(entry.Name())]) {
+			return filepath.SkipDir
+		}
 		if entry.IsDir() {
-			if err := watcher.Add(path); err != nil { return fmt.Errorf("watch %q: %w", path, err) }
+			if err := watcher.Add(path); err != nil {
+				return fmt.Errorf("watch %q: %w", path, err)
+			}
 		}
 		return nil
 	})
@@ -249,7 +312,9 @@ func classifyWatchFile(path string) string {
 	case ".azasset", ".assetinfo", ".prefab", ".slice", ".material", ".mtl", ".shader", ".shaderoption", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".dds", ".fbx", ".obj", ".gltf", ".glb", ".wav", ".ogg":
 		return "asset"
 	default:
-		if strings.EqualFold(filepath.Base(path), "CMakeLists.txt") { return "cpp" }
+		if strings.EqualFold(filepath.Base(path), "CMakeLists.txt") {
+			return "cpp"
+		}
 		return ""
 	}
 }
@@ -264,7 +329,9 @@ func runWatchBuild(ctx context.Context, buildDir string, targets []string) error
 	build := exec.CommandContext(ctx, "cmake", args...)
 	build.Stdout = os.Stdout
 	build.Stderr = os.Stderr
-	if err := build.Run(); err != nil { return fmt.Errorf("cmake --build: %w", err) }
+	if err := build.Run(); err != nil {
+		return fmt.Errorf("cmake --build: %w", err)
+	}
 	return nil
 }
 
@@ -277,7 +344,45 @@ func uniqueStrings(values []string) []string {
 	seen := make(map[string]bool, len(values))
 	result := make([]string, 0, len(values))
 	for _, value := range values {
-		if !seen[value] { seen[value] = true; result = append(result, value) }
+		if !seen[value] {
+			seen[value] = true
+			result = append(result, value)
+		}
 	}
 	return result
+}
+
+func matchesDeclaredBuildInput(root, changed string, targets []config.BuildTarget) bool {
+	if len(targets) == 0 {
+		return true
+	}
+	changedAbs, err := filepath.Abs(changed)
+	if err != nil {
+		return false
+	}
+	for _, target := range targets {
+		for _, input := range target.Inputs {
+			path := input
+			base := root
+			if target.Dir != "" {
+				base = filepath.Join(base, target.Dir)
+			}
+			if !filepath.IsAbs(path) {
+				path = filepath.Join(base, path)
+			}
+			inputAbs, err := filepath.Abs(path)
+			if err != nil {
+				continue
+			}
+			if changedAbs == inputAbs {
+				return true
+			}
+			if info, err := os.Stat(inputAbs); err == nil && info.IsDir() {
+				if rel, e := filepath.Rel(inputAbs, changedAbs); e == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }

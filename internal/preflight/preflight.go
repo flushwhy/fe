@@ -7,14 +7,15 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/flushwhy/fe/internal/build"
 	"github.com/flushwhy/fe/internal/config"
 )
 
 type Result struct {
-	Name    string
-	OK      bool
-	Message string
-	Fix     string
+	Name    string `json:"name"`
+	OK      bool   `json:"ok"`
+	Message string `json:"message"`
+	Fix     string `json:"fix,omitempty"`
 }
 
 func Run(cfg config.PreflightConfig, stage, root string) ([]Result, error) {
@@ -123,4 +124,91 @@ func ignoredDir(name string) bool {
 	default:
 		return strings.HasPrefix(name, ".")
 	}
+}
+
+// Portability checks project configuration and local references without
+// executing hooks or changing files.
+func Portability(cfg *config.Config, root string) []Result {
+	if root == "" {
+		root = "."
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return []Result{{Name: "project root", OK: false, Message: err.Error()}}
+	}
+	results := make([]Result, 0)
+	checkPath := func(key, value string) {
+		if value == "" {
+			return
+		}
+		windowsAbsolute := len(value) > 2 && ((value[1] == ':' && (value[2] == '\\' || value[2] == '/')) || strings.HasPrefix(value, `\\`))
+		if filepath.IsAbs(value) || windowsAbsolute {
+			results = append(results, Result{Name: "portable path: " + key, OK: false, Message: fmt.Sprintf("%s uses machine-specific absolute path %q", key, value), Fix: "use a project-relative path or an environment variable"})
+		}
+	}
+	checkPath("build.output_dir", cfg.Build.OutputDir)
+	for i, target := range cfg.Build.Targets {
+		checkPath(fmt.Sprintf("build.targets[%d].dir", i), target.Dir)
+		checkPath(fmt.Sprintf("build.targets[%d].output", i), target.Output)
+		for j, input := range target.Inputs {
+			checkPath(fmt.Sprintf("build.targets[%d].inputs[%d]", i, j), input)
+		}
+	}
+	checkPath("pack.input", cfg.Pack.Input)
+	checkPath("pack.output", cfg.Pack.Output)
+
+	ignorePath := filepath.Join(abs, ".gitignore")
+	ignoreData, readErr := os.ReadFile(ignorePath)
+	ignore := string(ignoreData)
+	for _, entry := range []string{".fe/cache/", strings.TrimSuffix(filepath.ToSlash(cfg.Build.OutputDir), "/") + "/"} {
+		if entry == "/" {
+			continue
+		}
+		if entry == ".fe/cache/" || cfg.Build.OutputDir != "" {
+			if readErr != nil || !gitignoreContains(ignore, entry) {
+				results = append(results, Result{Name: ".gitignore: " + entry, OK: false, Message: "required generated-output ignore entry is missing", Fix: "add " + entry + " to .gitignore"})
+			}
+		}
+	}
+	for group, hooks := range map[string][]string{"hooks.pre_build": cfg.Hooks.PreBuild, "hooks.post_build": cfg.Hooks.PostBuild, "hooks.pre_release": cfg.Hooks.PreRelease, "hooks.post_release": cfg.Hooks.PostRelease} {
+		for i, hook := range hooks {
+			parts, parseErr := build.SplitCommand(hook)
+			if parseErr != nil {
+				results = append(results, Result{Name: fmt.Sprintf("%s[%d]", group, i), OK: false, Message: parseErr.Error(), Fix: "correct the quoted hook command in .fe.yaml"})
+				continue
+			}
+			if len(parts) == 0 {
+				results = append(results, Result{Name: fmt.Sprintf("%s[%d]", group, i), OK: false, Message: "hook command is empty", Fix: "set a valid executable and arguments in .fe.yaml"})
+				continue
+			}
+			command := parts[0]
+			_, lookErr := exec.LookPath(command)
+			if lookErr != nil && (strings.ContainsRune(command, filepath.Separator) || filepath.IsAbs(command)) {
+				candidate := command
+				if !filepath.IsAbs(candidate) {
+					candidate = filepath.Join(abs, candidate)
+				}
+				if info, statErr := os.Stat(candidate); statErr == nil && !info.IsDir() {
+					lookErr = nil
+				}
+			}
+			if lookErr != nil {
+				results = append(results, Result{Name: fmt.Sprintf("%s[%d]", group, i), OK: false, Message: fmt.Sprintf("hook executable %q cannot be resolved", command), Fix: "correct the hook command or ensure its executable is on PATH"})
+			}
+		}
+	}
+	return results
+}
+
+func gitignoreContains(content, entry string) bool {
+	entry = strings.TrimSuffix(filepath.ToSlash(entry), "/")
+	for _, line := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
+		line = strings.TrimSpace(line)
+		line = strings.TrimPrefix(line, "/")
+		line = strings.TrimSuffix(line, "/")
+		if line == entry {
+			return true
+		}
+	}
+	return false
 }

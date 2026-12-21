@@ -139,13 +139,14 @@ Example:
 
 ```yaml
 build:
+  output_dir: "builds"
   targets:
     - name: linux-release
       platform: linux-x64
       cmd: "cmake --build build --config Release"
 
-butler:
-  directory: "builds"
+release:
+  version: "1.2.3"
 ```
 
 The command above assumes you have already configured the CMake build directory. Fe runs the command you configure; it does not generate your CMake project or replace CMake.

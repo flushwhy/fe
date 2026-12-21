@@ -15,24 +15,24 @@ const maxPythonMetadataBytes = 64 * 1024
 
 // Project describes one project ecosystem recognized from files on disk.
 type Project struct {
-	Type    string
-	Markers []string
+	Type    string   `json:"type"`
+	Markers []string `json:"markers"`
 }
 
 // BuildSuggestion is a conventional local build command. Suggestions are
 // informational and are never executed by inspection.
 type BuildSuggestion struct {
-	ProjectType string
-	Command     string
-	Args        []string
-	Reason      string
+	ProjectType string   `json:"project_type"`
+	Command     string   `json:"command"`
+	Args        []string `json:"args"`
+	Reason      string   `json:"reason"`
 }
 
 // Report is the result of inspecting a project directory.
 type Report struct {
-	Root        string
-	Projects    []Project
-	Suggestions []BuildSuggestion
+	Root        string            `json:"root"`
+	Projects    []Project         `json:"projects"`
+	Suggestions []BuildSuggestion `json:"suggestions"`
 }
 
 // Inspect detects common project types without executing project code.

@@ -125,3 +125,12 @@ func TestLegacyFallbackWarnsAndNeutralKeysSuppressWarning(t *testing.T) {
 		t.Fatalf("neutral keys should suppress warnings, got %s", data)
 	}
 }
+
+func TestDefaultYAMLDoesNotEmitDeprecatedButlerKeys(t *testing.T) {
+	if strings.Contains(DefaultYAML, "butler:") || strings.Contains(DefaultYAML, "butler.directory") || strings.Contains(DefaultYAML, "butler.userversion") {
+		t.Fatalf("default generated config must use only neutral keys:\n%s", DefaultYAML)
+	}
+	if !strings.Contains(DefaultYAML, "output_dir:") || !strings.Contains(DefaultYAML, "version:") {
+		t.Fatal("default config is missing neutral build/release keys")
+	}
+}

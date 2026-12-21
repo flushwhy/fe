@@ -90,6 +90,7 @@ Config priority: env vars > .fe.yaml > conventions > defaults`,
 }
 
 func Execute() {
+	appendExitCodeHelp(rootCmd)
 	rootCmd.Long = strings.TrimRight(rootCmd.Long, "\n") + pluginHelpFooter()
 	if err := rootCmd.Execute(); err != nil {
 		args := os.Args[1:]
@@ -143,4 +144,16 @@ func loadProjectConfig() (*config.Config, error) {
 		}
 	}
 	return cfg, nil
+}
+
+func appendExitCodeHelp(parent *cobra.Command) {
+	for _, child := range parent.Commands() {
+		if !child.Hidden && child.Long == "" {
+			child.Long = child.Short
+		}
+		if !child.Hidden && !strings.Contains(child.Long, "Exit codes:") {
+			child.Long = strings.TrimRight(child.Long, "\n") + "\n\nExit codes: 0 on success; non-zero when validation or execution fails."
+		}
+		appendExitCodeHelp(child)
+	}
 }

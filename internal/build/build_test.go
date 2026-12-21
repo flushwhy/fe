@@ -276,3 +276,67 @@ func TestRunHooksExecutesAndDryRunSkips(t *testing.T) {
 		t.Fatalf("unexpected hooks: %#v", ran)
 	}
 }
+
+func TestRebuildReasonIdentifiesChangedDeclaredInput(t *testing.T) {
+	root := t.TempDir()
+	cache := filepath.Join(root, ".fe", "cache")
+	input := filepath.Join(root, "main.c")
+	if err := os.WriteFile(input, []byte("int main(void) { return 0; }"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(oldDir) })
+	target := config.BuildTarget{Name: "app", Platform: "linux-x64", Cmd: "cc main.c -o app", Inputs: []string{"main.c"}}
+	reason, state, err := rebuildReason(target, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reason != "no previous successful build record" {
+		t.Fatalf("unexpected initial reason: %s", reason)
+	}
+	if err := saveTargetCacheState(target, cache, state); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(input, []byte("int main(void) { return 1; }"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reason, _, err = rebuildReason(target, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(reason, "declared input changed: main.c") {
+		t.Fatalf("expected exact input reason, got %q", reason)
+	}
+}
+
+func TestRebuildReasonIdentifiesChangedCommand(t *testing.T) {
+	root := t.TempDir()
+	cache := filepath.Join(root, "cache")
+	oldDir, _ := os.Getwd()
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(oldDir) })
+	target := config.BuildTarget{Name: "app", Cmd: "cc a.c", Inputs: []string{}}
+	_, state, err := rebuildReason(target, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := saveTargetCacheState(target, cache, state); err != nil {
+		t.Fatal(err)
+	}
+	target.Cmd = "clang a.c"
+	reason, _, err := rebuildReason(target, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(reason, "build.targets[].cmd") {
+		t.Fatalf("expected command-change reason, got %q", reason)
+	}
+}

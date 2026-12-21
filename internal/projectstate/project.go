@@ -360,6 +360,12 @@ func canonicalRoot(root string) (string, error) {
 }
 
 func loadRecord(root string) (Record, error) {
+	// Normalize caller paths the same way Sync and Clean do. In particular,
+	// macOS commonly exposes temporary directories through /var symlinks.
+	root, err := canonicalRoot(root)
+	if err != nil {
+		return Record{}, err
+	}
 	path, err := recordPath(root)
 	if err != nil {
 		return Record{}, err
@@ -702,6 +708,6 @@ func feHomeDir() (string, error) {
 }
 
 var uninstallers = map[string]string{
-	"fe-uninstall.sh": "#!/bin/sh\nset -eu\nproject_dir=$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\nif ! command -v fe >/dev/null 2>&1; then\n  echo \"Fe must be installed and available on PATH to clean this project.\" >&2\n  exit 127\nfi\nfe clean \"$project_dir\" --keep-uninstallers\nrm -f \"$project_dir/fe-uninstall.sh\" \"$project_dir/fe-uninstall.bat\"\n",
+	"fe-uninstall.sh":  "#!/bin/sh\nset -eu\nproject_dir=$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\nif ! command -v fe >/dev/null 2>&1; then\n  echo \"Fe must be installed and available on PATH to clean this project.\" >&2\n  exit 127\nfi\nfe clean \"$project_dir\" --keep-uninstallers\nrm -f \"$project_dir/fe-uninstall.sh\" \"$project_dir/fe-uninstall.bat\"\n",
 	"fe-uninstall.bat": "@echo off\nwhere fe >nul 2>nul\nif errorlevel 1 (\n  echo Fe must be installed and available on PATH to clean this project.\n  exit /b 127\n)\nfor %%I in (\"%~dp0.\") do set \"FE_PROJECT=%%~fI\"\nfe clean \"%FE_PROJECT%\" --keep-uninstallers\nif errorlevel 1 exit /b %ERRORLEVEL%\ndel \"%~f0\"\ndel \"%FE_PROJECT%\\fe-uninstall.sh\"\nexit /b 0\n",
 }

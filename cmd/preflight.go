@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 
 	"github.com/flushwhy/fe/internal/config"
@@ -11,6 +12,7 @@ import (
 
 var preflightFix bool
 var preflightDryRun bool
+var preflightJSON bool
 
 var preflightCmd = &cobra.Command{
 	Use:   "preflight",
@@ -21,6 +23,9 @@ commands configured under preflight.checks in .fe.yaml.
 Checks are read-only by default. Missing tools are reported with installation
 guidance; Fe never installs software automatically.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if preflightJSON && preflightFix {
+			return fmt.Errorf("--json cannot be combined with --fix; run the repair separately")
+		}
 		cfg, err := loadProjectConfig()
 		if err != nil {
 			return err
@@ -45,6 +50,9 @@ func runPreflightWithFix(cmd *cobra.Command, cfg *config.Config, stage string) e
 	if err != nil {
 		return err
 	}
+	if cmd != nil {
+		results = append(results, preflight.Portability(cfg, ".")...)
+	}
 	if cmd != nil && preflightFix {
 		for _, r := range results {
 			if !r.OK && r.Fix != "" {
@@ -54,6 +62,19 @@ func runPreflightWithFix(cmd *cobra.Command, cfg *config.Config, stage string) e
 		if preflightDryRun {
 			fmt.Fprintln(cmd.OutOrStdout(), "Dry run: no commands executed and no files changed.")
 		}
+	}
+	if cmd != nil && preflightJSON {
+		encoder := json.NewEncoder(cmd.OutOrStdout())
+		encoder.SetIndent("", "  ")
+		if err := encoder.Encode(map[string]any{"checks": results}); err != nil {
+			return fmt.Errorf("write preflight JSON: %w", err)
+		}
+		for _, result := range results {
+			if !result.OK {
+				return &ui.CommandError{Message: "preflight found portability or toolchain issues", Hint: "inspect the JSON checks and apply their fixes"}
+			}
+		}
+		return nil
 	}
 	if len(results) == 0 {
 		fmt.Println("No applicable preflight checks.")
@@ -103,4 +124,5 @@ func init() {
 	rootCmd.AddCommand(preflightCmd)
 	preflightCmd.Flags().BoolVar(&preflightFix, "fix", false, "show safe, targeted preflight repair guidance")
 	preflightCmd.Flags().BoolVar(&preflightDryRun, "dry-run", false, "show repair guidance without executing commands (requires --fix)")
+	preflightCmd.Flags().BoolVar(&preflightJSON, "json", false, "emit preflight checks as machine-readable JSON")
 }

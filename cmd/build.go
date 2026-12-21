@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -40,6 +41,7 @@ platform-only configurations remain supported.`,
 		listTargets, _ := cmd.Flags().GetBool("list-targets")
 		dryRun, _ := cmd.Flags().GetBool("dry-run")
 		noCache, _ := cmd.Flags().GetBool("no-cache")
+		jsonOutput, _ := cmd.Flags().GetBool("json")
 		if listTargets {
 			if len(cfg.Build.Targets) == 0 {
 				fmt.Fprintln(cmd.OutOrStdout(), "No build targets configured.")
@@ -100,9 +102,38 @@ platform-only configurations remain supported.`,
 			}
 		}
 
-		_, err = selectBuildTargets(cfg.Build.Targets, target, platform)
+		selected, err := selectBuildTargets(cfg.Build.Targets, target, platform)
 		if err != nil {
 			return err
+		}
+		if jsonOutput && !dryRun {
+			return fmt.Errorf("--json currently describes a non-executing plan; combine it with --dry-run")
+		}
+		if dryRun && jsonOutput {
+			type targetPlan struct {
+				Name     string   `json:"name"`
+				Platform string   `json:"platform"`
+				Command  []string `json:"command"`
+				Dir      string   `json:"dir"`
+				Output   string   `json:"output,omitempty"`
+				Inputs   []string `json:"inputs,omitempty"`
+				Cache    bool     `json:"cache_enabled"`
+			}
+			plans := make([]targetPlan, 0)
+			for _, item := range selected {
+				argv, splitErr := build.SplitCommand(item.Cmd)
+				if splitErr != nil {
+					return splitErr
+				}
+				dir := item.Dir
+				if dir == "" {
+					dir = "."
+				}
+				plans = append(plans, targetPlan{Name: item.Name, Platform: item.Platform, Command: argv, Dir: dir, Output: item.Output, Inputs: item.Inputs, Cache: !noCache && len(item.Inputs) > 0})
+			}
+			encoder := json.NewEncoder(cmd.OutOrStdout())
+			encoder.SetIndent("", "  ")
+			return encoder.Encode(map[string]any{"targets": plans, "dry_run": true})
 		}
 		if dryRun {
 			if err := build.RunHooks(cfg.Hooks.PreBuild, true, nil); err != nil {
@@ -165,6 +196,7 @@ func init() {
 	buildCmd.Flags().Bool("list-targets", false, "list configured build targets without running them")
 	buildCmd.Flags().Bool("dry-run", false, "show build plan without executing targets")
 	buildCmd.Flags().Bool("no-cache", false, "disable the declared-input build cache")
+	buildCmd.Flags().Bool("json", false, "emit a machine-readable build plan (requires --dry-run)")
 	buildCmd.Flags().Bool("container", false, "build in a temporary container")
 	buildCmd.Flags().String("runtime", "docker", "container runtime to use: docker or podman")
 	viper.BindPFlag("build.target", buildCmd.Flags().Lookup("target"))
