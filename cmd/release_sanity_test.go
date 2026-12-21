@@ -187,6 +187,9 @@ func TestReleaseSanityRejectsZeroByteAndIncorrectSizeArtifacts(t *testing.T) {
 }
 
 func TestReleaseDryRunJSONEmitsErrorEnvelopeBeforeReturningFailure(t *testing.T) {
+	// The test uses an isolated temporary Git repository, not the Actions checkout.
+	// Do not let the runner's GITHUB_SHA make inspectReleaseGit compare unrelated HEADs.
+	t.Setenv("GITHUB_SHA", "")
 	root := t.TempDir()
 	initReleaseTestRepo(t, root)
 	if out, err := exec.Command("git", "commit", "--allow-empty", "-qm", "test").CombinedOutput(); err != nil {
