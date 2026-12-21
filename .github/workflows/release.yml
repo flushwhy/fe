@@ -259,6 +259,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path (Join-Path $stage "tools") | Out-Null
           Copy-Item "packaging/chocolatey/fe.nuspec" (Join-Path $stage "fe.nuspec")
           Copy-Item "packaging/chocolatey/tools/chocolateyInstall.ps1" (Join-Path $stage "tools/chocolateyInstall.ps1")
+          Copy-Item "packaging/chocolatey/tools/chocolateyUninstall.ps1" (Join-Path $stage "tools/chocolateyUninstall.ps1")
           $nuspecPath = Join-Path $stage "fe.nuspec"
           $nuspec = (Get-Content $nuspecPath -Raw).Replace("__VERSION__", $version)
           Set-Content -Path $nuspecPath -Value $nuspec -NoNewline
@@ -311,10 +312,16 @@ jobs:
 
       - name: Install butler
         run: |
-          curl -fsSL https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default -o butler.zip
-          unzip -q butler.zip
-          chmod +x butler
-          sudo mv butler /usr/local/bin/
+          set -euo pipefail
+          butler_dir="$RUNNER_TEMP/butler"
+          mkdir -p "$butler_dir"
+          BUTLER_VERSION=15.32.0
+          BUTLER_SHA256=5db7b053fc9b578b86ffaf3520a12b952eb95c9225171cc5720dfbc9fe4574b3
+          curl -fsSL "https://github.com/itchio/butler/releases/download/v${BUTLER_VERSION}/butler-linux-amd64.zip" -o "$butler_dir/butler.zip"
+          echo "$BUTLER_SHA256  $butler_dir/butler.zip" | sha256sum --check --status
+          unzip -q -j "$butler_dir/butler.zip" -d "$butler_dir"
+          chmod +x "$butler_dir/butler"
+          sudo install -m 0755 "$butler_dir/butler" /usr/local/bin/butler
           butler -V
 
       - name: Release Fe through Fe
