@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -156,4 +157,13 @@ func appendExitCodeHelp(parent *cobra.Command) {
 		}
 		appendExitCodeHelp(child)
 	}
+}
+
+func writeJSONEnvelope(cmd *cobra.Command, payload any, label string) error {
+	encoder := json.NewEncoder(cmd.OutOrStdout())
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(payload); err != nil {
+		return fmt.Errorf("write %s JSON: %w", label, err)
+	}
+	return nil
 }

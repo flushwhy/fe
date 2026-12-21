@@ -340,3 +340,29 @@ func TestRebuildReasonIdentifiesChangedCommand(t *testing.T) {
 		t.Fatalf("expected command-change reason, got %q", reason)
 	}
 }
+
+func TestRebuildReasonStoresHashedEnvironmentValues(t *testing.T) {
+	root := t.TempDir()
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	if err := os.WriteFile("input.txt", []byte("input"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	target := config.BuildTarget{Name: "env-hash", Platform: "test", Cmd: "true", Inputs: []string{"input.txt"}, Env: map[string]string{"TOKEN": "sensitive-value", "MODE": "release"}}
+	_, state, err := rebuildReason(target, filepath.Join(root, ".fe", "cache"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Env["TOKEN"] == "sensitive-value" || len(state.Env["TOKEN"]) != 64 {
+		t.Fatalf("environment value was not hashed: %#v", state.Env)
+	}
+	if state.Env["MODE"] == "release" || len(state.Env["MODE"]) != 64 {
+		t.Fatalf("environment value was not hashed: %#v", state.Env)
+	}
+}

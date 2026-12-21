@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/flushwhy/fe/internal/config"
+	"github.com/spf13/viper"
 )
 
 func TestWatchDirIgnored(t *testing.T) {
@@ -64,5 +65,45 @@ func TestDetectWatchWorkspaceRecognizesFeConfig(t *testing.T) {
 	}
 	if found != root || kind != "Fe project" {
 		t.Fatalf("unexpected workspace: %q %q", found, kind)
+	}
+}
+
+func TestWatchPathIgnoresNestedOutputDirectory(t *testing.T) {
+	root := t.TempDir()
+	output := filepath.Join(root, "dist", "linux")
+	if !watchPathIgnored(root, output, []string{"dist/linux"}) {
+		t.Fatal("expected nested output directory to be ignored")
+	}
+	if !watchPathIgnored(root, filepath.Join(output, "app"), []string{"dist/linux"}) {
+		t.Fatal("expected files under nested output directory to be ignored")
+	}
+	if watchPathIgnored(root, filepath.Join(root, "dist", "windows"), []string{"dist/linux"}) {
+		t.Fatal("unexpectedly ignored sibling output directory")
+	}
+}
+
+func TestWatchPathLoadsConfigFromResolvedWorkspaceRoot(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, ".fe.yaml"), []byte("build:\n  output_dir: dist/linux\n  targets: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "nested", "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	resolved, kind, err := detectWatchWorkspace(filepath.Join(root, "nested", "src"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved != root || kind != "Fe project" {
+		t.Fatalf("unexpected workspace: %q %q", resolved, kind)
+	}
+	cfg, err := loadWatchProjectConfig(resolved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Build.OutputDir != "dist/linux" {
+		t.Fatalf("loaded config from wrong directory: %#v", cfg.Build)
 	}
 }

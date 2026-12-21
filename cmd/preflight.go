@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"encoding/json"
 	"fmt"
 
 	"github.com/flushwhy/fe/internal/config"
@@ -64,10 +63,8 @@ func runPreflightWithFix(cmd *cobra.Command, cfg *config.Config, stage string) e
 		}
 	}
 	if cmd != nil && preflightJSON {
-		encoder := json.NewEncoder(cmd.OutOrStdout())
-		encoder.SetIndent("", "  ")
-		if err := encoder.Encode(map[string]any{"checks": results}); err != nil {
-			return fmt.Errorf("write preflight JSON: %w", err)
+		if err := writeJSONEnvelope(cmd, map[string]any{"checks": results}, "preflight"); err != nil {
+			return err
 		}
 		for _, result := range results {
 			if !result.OK {

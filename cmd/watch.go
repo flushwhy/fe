@@ -13,6 +13,7 @@ import (
 	"github.com/flushwhy/fe/internal/config"
 	"github.com/fsnotify/fsnotify"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 )
 
 var watchCmd = &cobra.Command{
@@ -54,7 +55,7 @@ func runWatch(cmd *cobra.Command, args []string) error {
 	}
 	var feConfig *config.Config
 	if kind == "Fe project" {
-		feConfig, err = loadProjectConfig()
+		feConfig, err = loadWatchProjectConfig(root)
 		if err != nil {
 			return err
 		}
@@ -76,7 +77,13 @@ func runWatch(cmd *cobra.Command, args []string) error {
 	ignoreDirs, _ := cmd.Flags().GetStringArray("ignore-dir")
 	ignoreDirs = append(ignoreDirs, args...)
 	if feConfig != nil && feConfig.Build.OutputDir != "" {
-		ignoreDirs = append(ignoreDirs, filepath.Base(filepath.Clean(feConfig.Build.OutputDir)))
+		outputDir := feConfig.Build.OutputDir
+		if !filepath.IsAbs(outputDir) {
+			outputDir = filepath.Join(root, outputDir)
+		}
+		if rel, relErr := filepath.Rel(root, filepath.Clean(outputDir)); relErr == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			ignoreDirs = append(ignoreDirs, rel)
+		}
 	}
 	debounce, _ := cmd.Flags().GetDuration("debounce")
 	if debounce < 0 {
@@ -104,6 +111,11 @@ func runWatch(cmd *cobra.Command, args []string) error {
 	fmt.Println("Press Ctrl-C to stop.")
 	var pending []string
 	var timer *time.Timer
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
 	var timerC <-chan time.Time
 	building := false
 
@@ -118,14 +130,27 @@ func runWatch(cmd *cobra.Command, args []string) error {
 			if event.Op&(fsnotify.Create|fsnotify.Write|fsnotify.Rename|fsnotify.Remove) == 0 {
 				continue
 			}
-			if info, statErr := os.Stat(event.Name); statErr == nil && info.IsDir() && event.Op&fsnotify.Create != 0 {
-				if watchDirIgnored(filepath.Base(event.Name), ignoreDirs) {
+			if watchPathIgnored(root, event.Name, ignoreDirs) {
+				continue
+			}
+			if info, statErr := os.Lstat(event.Name); statErr == nil && event.Op&fsnotify.Create != 0 {
+				resolved, resolveErr := filepath.EvalSymlinks(event.Name)
+				if resolveErr != nil {
 					continue
 				}
-				if err := addWatchTreeWithIgnores(watcher, event.Name, ignoreDirs); err != nil {
-					fmt.Fprintf(os.Stderr, "watch directory: %v\n", err)
+				if rel, relErr := filepath.Rel(root, resolved); relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+					continue
 				}
-				continue
+				resolvedInfo, resolvedErr := os.Stat(resolved)
+				if resolvedErr == nil && resolvedInfo.IsDir() && (info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
+					if watchPathIgnored(root, resolved, ignoreDirs) {
+						continue
+					}
+					if err := addWatchTreeWithIgnores(watcher, resolved, ignoreDirs); err != nil {
+						fmt.Fprintf(os.Stderr, "watch directory: %v\n", err)
+					}
+					continue
+				}
 			}
 			category := classifyWatchFile(event.Name)
 			if feConfig != nil {
@@ -165,8 +190,34 @@ func runWatch(cmd *cobra.Command, args []string) error {
 					fmt.Println("No build.targets configured; changes were detected but no build was run.")
 					continue
 				}
-				if err := build.Run(feConfig.Build, build.Options{}, build.DefaultRunner); err != nil {
-					fmt.Fprintf(os.Stderr, "Build failed: %v\n", err)
+				oldWD, wdErr := os.Getwd()
+				if wdErr == nil {
+					wdErr = os.Chdir(root)
+				}
+				if wdErr == nil {
+					wdErr = build.Run(feConfig.Build, build.Options{}, build.DefaultRunner)
+				}
+				if oldWD != "" {
+					_ = os.Chdir(oldWD)
+				}
+				if wdErr != nil {
+					fmt.Fprintf(os.Stderr, "Build failed: %v\n", wdErr)
+				}
+				// Drop generated-output notifications produced by this build while
+				// preserving source events that arrived during the build.
+				for draining := true; draining; {
+					select {
+					case queued := <-watcher.Events:
+						if !watchPathIgnored(root, queued.Name, ignoreDirs) {
+							pending = append(pending, queued.Name)
+						}
+					default:
+						draining = false
+					}
+				}
+				if len(pending) > 0 {
+					timer.Reset(debounce)
+					timerC = timer.C
 				}
 				continue
 			}
@@ -203,6 +254,47 @@ func runWatch(cmd *cobra.Command, args []string) error {
 			}
 		}
 	}
+}
+
+func loadWatchProjectConfig(root string) (*config.Config, error) {
+	for _, name := range []string{".fe.yaml", ".fe.yml", "fe.yaml"} {
+		file := filepath.Join(root, name)
+		if _, err := os.Stat(file); err == nil {
+			viper.SetConfigFile(file)
+			if err := viper.ReadInConfig(); err != nil {
+				return nil, fmt.Errorf("read project config %q: %w", file, err)
+			}
+			return loadProjectConfig()
+		}
+	}
+	return nil, fmt.Errorf("no Fe config found in workspace %q", root)
+}
+
+func watchPathIgnored(root, candidate string, extraIgnored []string) bool {
+	rel, err := filepath.Rel(root, candidate)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return true
+	}
+	rel = filepath.Clean(rel)
+	if rel == "." {
+		return false
+	}
+	if ignoredWatchDir(filepath.Base(rel)) {
+		return true
+	}
+	for _, ignored := range extraIgnored {
+		ignore := filepath.Clean(filepath.FromSlash(strings.TrimSpace(ignored)))
+		if ignore == "." || ignore == "" {
+			continue
+		}
+		if strings.EqualFold(rel, ignore) || strings.HasPrefix(strings.ToLower(rel), strings.ToLower(ignore)+string(filepath.Separator)) {
+			return true
+		}
+		if !strings.ContainsAny(ignore, "/\\") && filepath.Base(rel) == ignore {
+			return true
+		}
+	}
+	return false
 }
 
 func detectWatchWorkspace(path string) (string, string, error) {
@@ -266,11 +358,15 @@ func addWatchTreeWithIgnores(watcher *fsnotify.Watcher, root string, extraIgnore
 			ignored[strings.ToLower(name)] = true
 		}
 	}
+	rootAbs, _ := filepath.Abs(root)
 	return filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
-		if entry.IsDir() && path != root && (watchDirIgnored(entry.Name(), extraIgnored) || ignored[strings.ToLower(entry.Name())]) {
+		if entry.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		if entry.IsDir() && path != root && (watchPathIgnored(rootAbs, path, extraIgnored) || watchDirIgnored(entry.Name(), extraIgnored) || ignored[strings.ToLower(entry.Name())]) {
 			return filepath.SkipDir
 		}
 		if entry.IsDir() {
