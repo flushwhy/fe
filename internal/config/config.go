@@ -285,9 +285,6 @@ itchio:
   username: ""   # or set ITCHIO_USERNAME env var
   game: ""       # or set ITCHIO_GAME env var
 
-build:
-  output_dir: "builds"     # root folder containing platform subdirs
-
 release:
   version: ""              # optional — or set FE_USERVERSION env var
 
@@ -325,6 +322,7 @@ transcode:
   # audioBitrate: "192k"
 
 build:
+  output_dir: "builds"     # root folder containing platform subdirs
   # Optional: build inside a temporary Docker/Podman container.
   # Run with: fe build --container [--runtime docker|podman]
   # container:
@@ -377,3 +375,5 @@ func maskEmpty(s string) string {
 	}
 	return s
 }
+
+[executed on device: mac.local (effa804b-2506-43be-be11-e66a5653a621)]

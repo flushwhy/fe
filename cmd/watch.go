@@ -190,16 +190,7 @@ func runWatch(cmd *cobra.Command, args []string) error {
 					fmt.Println("No build.targets configured; changes were detected but no build was run.")
 					continue
 				}
-				oldWD, wdErr := os.Getwd()
-				if wdErr == nil {
-					wdErr = os.Chdir(root)
-				}
-				if wdErr == nil {
-					wdErr = build.Run(feConfig.Build, build.Options{}, build.DefaultRunner)
-				}
-				if oldWD != "" {
-					_ = os.Chdir(oldWD)
-				}
+				wdErr := runWatchProjectBuild(root, feConfig.Build, build.DefaultRunner)
 				if wdErr != nil {
 					fmt.Fprintf(os.Stderr, "Build failed: %v\n", wdErr)
 				}
@@ -290,7 +281,9 @@ func watchPathIgnored(root, candidate string, extraIgnored []string) bool {
 		if strings.EqualFold(rel, ignore) || strings.HasPrefix(strings.ToLower(rel), strings.ToLower(ignore)+string(filepath.Separator)) {
 			return true
 		}
-		if !strings.ContainsAny(ignore, "/\\") && filepath.Base(rel) == ignore {
+		// Bare --ignore-dir values are directory names; configured output paths
+		// contain separators and are matched only as root-relative paths above.
+		if !strings.ContainsAny(ignore, "/\\") && strings.EqualFold(filepath.Base(rel), ignore) {
 			return true
 		}
 	}
@@ -301,6 +294,11 @@ func detectWatchWorkspace(path string) (string, string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", "", fmt.Errorf("resolve workspace: %w", err)
+	}
+	if resolved, resolveErr := filepath.EvalSymlinks(abs); resolveErr == nil {
+		abs = resolved
+	} else if !os.IsNotExist(resolveErr) {
+		return "", "", fmt.Errorf("resolve workspace symlinks: %w", resolveErr)
 	}
 	info, err := os.Stat(abs)
 	if err != nil {
@@ -482,3 +480,17 @@ func matchesDeclaredBuildInput(root, changed string, targets []config.BuildTarge
 	}
 	return false
 }
+
+func runWatchProjectBuild(root string, cfg config.BuildConfig, runner build.Runner) error {
+	oldWD, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("get current directory: %w", err)
+	}
+	if err := os.Chdir(root); err != nil {
+		return fmt.Errorf("change to watch workspace %q: %w", root, err)
+	}
+	defer func() { _ = os.Chdir(oldWD) }()
+	return build.Run(cfg, build.Options{}, runner)
+}
+
+[executed on device: mac.local (effa804b-2506-43be-be11-e66a5653a621)]

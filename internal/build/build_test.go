@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -365,4 +366,50 @@ func TestRebuildReasonStoresHashedEnvironmentValues(t *testing.T) {
 	if state.Env["MODE"] == "release" || len(state.Env["MODE"]) != 64 {
 		t.Fatalf("environment value was not hashed: %#v", state.Env)
 	}
+	cacheDir := filepath.Join(root, ".fe", "cache")
+	if err := saveTargetCacheState(target, cacheDir, state); err != nil {
+		t.Fatal(err)
+	}
+	reason, _, err := rebuildReason(target, cacheDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(reason, "environment overrides changed") {
+		t.Fatalf("unchanged environment incorrectly invalidated cache: %s", reason)
+	}
+	target.Env["TOKEN"] = "changed-secret"
+	reason, _, err = rebuildReason(target, cacheDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(reason, "environment overrides changed") {
+		t.Fatalf("changed environment did not invalidate cache: %s", reason)
+	}
 }
+
+func TestSplitCommandPreservesWindowsBackslashes(t *testing.T) {
+	got, err := splitCommand(`cl.exe C:\tools\mingw64\bin\gcc.exe`, "windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"cl.exe", `C:\tools\mingw64\bin\gcc.exe`}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("SplitCommand() = %#v, want %#v", got, want)
+	}
+	quoted, err := splitCommand(`cl.exe "C:\Program Files\SDK\src.c"`, "windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(quoted, []string{"cl.exe", `C:\Program Files\SDK\src.c`}) {
+		t.Fatalf("quoted Windows path = %#v", quoted)
+	}
+	unc, err := splitCommand(`cl.exe \\server\share\fe.exe`, "windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(unc, []string{"cl.exe", `\\server\share\fe.exe`}) {
+		t.Fatalf("UNC path = %#v", unc)
+	}
+}
+
+[executed on device: mac.local (effa804b-2506-43be-be11-e66a5653a621)]

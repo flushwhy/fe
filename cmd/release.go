@@ -698,24 +698,14 @@ func checkReleaseSanity(cfg *config.Config) ([]releaseSanityCheck, error) {
 				checks = append(checks, releaseSanityCheck{Name: name, OK: false, Message: "absolute artifact paths are not allowed"})
 				continue
 			}
-			joined := filepath.Join(rootAbs, filepath.FromSlash(artifact.Path))
-			targetAbs, resolveErr := filepath.EvalSymlinks(joined)
+			targetAbs, resolveErr := gumroad.ResolveArtifactPath(rootAbs, artifact.Path)
 			if resolveErr != nil {
 				checks = append(checks, releaseSanityCheck{Name: name, OK: false, Message: resolveErr.Error()})
-				continue
-			}
-			rel, relErr := filepath.Rel(rootAbs, targetAbs)
-			if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-				checks = append(checks, releaseSanityCheck{Name: name, OK: false, Message: "artifact path resolves outside build.output_dir"})
 				continue
 			}
 			info, statErr := os.Stat(targetAbs)
 			if statErr != nil {
 				checks = append(checks, releaseSanityCheck{Name: name, OK: false, Message: statErr.Error()})
-				continue
-			}
-			if !info.Mode().IsRegular() {
-				checks = append(checks, releaseSanityCheck{Name: name, OK: false, Message: "artifact is not a regular file"})
 				continue
 			}
 			if info.Size() == 0 {
@@ -826,7 +816,8 @@ func checkReleaseSanity(cfg *config.Config) ([]releaseSanityCheck, error) {
 
 func parseReleaseVersion(value string) ([3]int, bool, bool) {
 	var parts [3]int
-	value = strings.TrimPrefix(strings.TrimSpace(value), "v")
+	value = strings.TrimPrefix(strings.TrimSpace(value), "fe-v")
+	value = strings.TrimPrefix(value, "v")
 	value = strings.SplitN(value, "+", 2)[0]
 	preRelease := strings.Contains(value, "-")
 	value = strings.SplitN(value, "-", 2)[0]
@@ -878,3 +869,5 @@ func containsString(values []string, target string) bool {
 	}
 	return false
 }
+
+[executed on device: mac.local (effa804b-2506-43be-be11-e66a5653a621)]

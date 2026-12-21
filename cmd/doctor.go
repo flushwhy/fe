@@ -69,7 +69,6 @@ Run 'fe add <tool>' to fix most issues.`,
 				fmt.Fprintln(cmd.OutOrStdout(), "Dry run: no files changed.")
 			}
 			results = doctor.Run()
-			cfg, cfgErr = config.Load()
 			results = append(results, feProjectChecks(cfg, cfgErr)...)
 			results = append(results, smartDoctorChecks(cfg, cfgErr)...)
 			results = append(results, doctor.CheckGeneratedUntracked(root))
@@ -251,3 +250,5 @@ func smartDoctorChecks(cfg *config.Config, cfgErr error) []doctor.Result {
 	results = append(results, doctor.Result{Name: "PATH plugins", OK: true, Message: pluginMessage})
 	return results
 }
+
+[executed on device: mac.local (effa804b-2506-43be-be11-e66a5653a621)]

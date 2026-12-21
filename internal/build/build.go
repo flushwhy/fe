@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -39,11 +40,16 @@ type targetCacheState struct {
 // SplitCommand parses a command string into argv without invoking a shell.
 // Single and double quotes group arguments; backslash escapes the next character.
 func SplitCommand(command string) ([]string, error) {
+	return splitCommand(command, runtime.GOOS)
+}
+
+func splitCommand(command, goos string) ([]string, error) {
 	var args []string
 	var current strings.Builder
 	var quote rune
 	escaped, started := false, false
-	for _, r := range command {
+	runes := []rune(command)
+	for i, r := range runes {
 		if escaped {
 			current.WriteRune(r)
 			escaped = false
@@ -51,6 +57,11 @@ func SplitCommand(command string) ([]string, error) {
 			continue
 		}
 		if r == '\\' {
+			if goos == "windows" && i+1 < len(runes) && runes[i+1] != '\'' && runes[i+1] != '"' && runes[i+1] != ' ' && runes[i+1] != '\t' && runes[i+1] != '\n' && runes[i+1] != '\r' {
+				current.WriteRune(r)
+				started = true
+				continue
+			}
 			escaped = true
 			started = true
 			continue
@@ -327,13 +338,14 @@ func targetCacheKeyFromState(t config.BuildTarget, inputs map[string]string) str
 	h.Write([]byte(t.Dir))
 	h.Write([]byte{0})
 	h.Write([]byte(t.Output))
-	envKeys := make([]string, 0, len(t.Env))
-	for key := range t.Env {
+	env := hashedEnv(t.Env)
+	envKeys := make([]string, 0, len(env))
+	for key := range env {
 		envKeys = append(envKeys, key)
 	}
 	sort.Strings(envKeys)
 	for _, key := range envKeys {
-		h.Write([]byte(key + "=" + t.Env[key]))
+		h.Write([]byte(key + "=" + env[key]))
 		h.Write([]byte{0})
 	}
 	inputKeys := make([]string, 0, len(inputs))
@@ -474,7 +486,7 @@ func rebuildReasonWithState(t config.BuildTarget, cacheDir string, state targetC
 	if previous.Output != t.Output {
 		return "declared output changed (build.targets[].output)", state, nil
 	}
-	if !reflect.DeepEqual(previous.Env, t.Env) {
+	if !reflect.DeepEqual(previous.Env, hashedEnv(t.Env)) {
 		return "environment overrides changed (build.targets[].env)", state, nil
 	}
 	keys := make([]string, 0, len(state.Inputs))
@@ -551,3 +563,5 @@ func saveTargetCacheState(t config.BuildTarget, cacheDir string, state targetCac
 	}
 	return nil
 }
+
+[executed on device: mac.local (effa804b-2506-43be-be11-e66a5653a621)]

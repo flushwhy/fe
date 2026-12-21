@@ -44,3 +44,18 @@ func TestDiscoveredPluginsListsExecutableFeCommands(t *testing.T) {
 		t.Fatalf("unexpected plugins: %#v", got)
 	}
 }
+
+func TestFindPluginSkipsEmptyAndRelativePATHEntries(t *testing.T) {
+	name := "fe-path-escape-test"
+	if err := os.WriteFile(name, []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(name) })
+	for _, pathValue := range []string{"", ".", string(os.PathListSeparator) + "."} {
+		if got, err := findPlugin("path-escape-test", pathValue); err != nil || got != "" {
+			t.Fatalf("findPlugin(%q) = %q, %v; want no plugin", pathValue, got, err)
+		}
+	}
+}
+
+[executed on device: mac.local (effa804b-2506-43be-be11-e66a5653a621)]

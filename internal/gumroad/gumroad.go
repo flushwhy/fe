@@ -136,29 +136,9 @@ func releaseFiles(directory, version string) ([]string, error) {
 	}
 	var files []string
 	for _, artifact := range manifest.Artifacts {
-		rel := filepath.FromSlash(artifact.Path)
-		if rel == "" || filepath.IsAbs(rel) || rel == "." {
-			return nil, fmt.Errorf("artifact manifest contains invalid path %q", artifact.Path)
-		}
-		clean := filepath.Clean(rel)
-		if clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-			return nil, fmt.Errorf("artifact manifest path %q escapes the artifact directory", artifact.Path)
-		}
-		path := filepath.Join(root, clean)
-		resolved, err := filepath.EvalSymlinks(path)
+		resolved, err := resolveArtifactPath(root, artifact.Path)
 		if err != nil {
-			return nil, fmt.Errorf("resolve artifact %q: %w", artifact.Path, err)
-		}
-		relResolved, err := filepath.Rel(root, resolved)
-		if err != nil || relResolved == ".." || strings.HasPrefix(relResolved, ".."+string(filepath.Separator)) {
-			return nil, fmt.Errorf("artifact %q resolves outside the artifact directory", artifact.Path)
-		}
-		info, err := os.Stat(resolved)
-		if err != nil {
-			return nil, fmt.Errorf("inspect artifact %q: %w", artifact.Path, err)
-		}
-		if !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("artifact %q is not a regular file", artifact.Path)
+			return nil, err
 		}
 		files = append(files, resolved)
 	}
@@ -180,3 +160,46 @@ func run(executor commandExecutor, args ...string) ([]byte, error) {
 	return output, nil
 }
 
+// ResolveArtifactPath validates a manifest path and returns its canonical regular-file path.
+// It rejects absolute paths, traversal, and symlinks that escape the artifact directory.
+func ResolveArtifactPath(directory, artifactPath string) (string, error) {
+	root, err := filepath.Abs(directory)
+	if err != nil {
+		return "", fmt.Errorf("resolve artifact directory: %w", err)
+	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", fmt.Errorf("resolve artifact directory symlinks: %w", err)
+	}
+	return resolveArtifactPath(root, artifactPath)
+}
+
+func resolveArtifactPath(root, artifactPath string) (string, error) {
+	rel := filepath.FromSlash(artifactPath)
+	if rel == "" || filepath.IsAbs(rel) || rel == "." {
+		return "", fmt.Errorf("artifact manifest contains invalid path %q", artifactPath)
+	}
+	clean := filepath.Clean(rel)
+	if clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("artifact manifest path %q escapes the artifact directory", artifactPath)
+	}
+	path := filepath.Join(root, clean)
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", fmt.Errorf("resolve artifact %q: %w", artifactPath, err)
+	}
+	relResolved, err := filepath.Rel(root, resolved)
+	if err != nil || relResolved == ".." || strings.HasPrefix(relResolved, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("artifact %q resolves outside the artifact directory", artifactPath)
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", fmt.Errorf("inspect artifact %q: %w", artifactPath, err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("artifact %q is not a regular file", artifactPath)
+	}
+	return resolved, nil
+}
+
+[executed on device: mac.local (effa804b-2506-43be-be11-e66a5653a621)]
