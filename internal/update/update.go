@@ -619,5 +619,3 @@ func UpgradeInstructions(method Method) string {
 		return "Check the Fe GitHub Releases page for installation guidance."
 	}
 }
-
-[executed on device: mac.local (effa804b-2506-43be-be11-e66a5653a621)]

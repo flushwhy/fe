@@ -201,5 +201,3 @@ func resolveArtifactPath(root, artifactPath string) (string, error) {
 	}
 	return resolved, nil
 }
-
-[executed on device: mac.local (effa804b-2506-43be-be11-e66a5653a621)]

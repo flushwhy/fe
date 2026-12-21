@@ -869,5 +869,3 @@ func containsString(values []string, target string) bool {
 	}
 	return false
 }
-
-[executed on device: mac.local (effa804b-2506-43be-be11-e66a5653a621)]

@@ -336,5 +336,3 @@ func TestParseRPMCandidate(t *testing.T) {
 		t.Fatalf("parseRPMCandidate() = %q, %v", got, err)
 	}
 }
-
-[executed on device: mac.local (effa804b-2506-43be-be11-e66a5653a621)]

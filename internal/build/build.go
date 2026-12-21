@@ -563,5 +563,3 @@ func saveTargetCacheState(t config.BuildTarget, cacheDir string, state targetCac
 	}
 	return nil
 }
-
-[executed on device: mac.local (effa804b-2506-43be-be11-e66a5653a621)]

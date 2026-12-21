@@ -154,5 +154,3 @@ func TestDefaultYAMLHasNoDuplicateKeys(t *testing.T) {
 		t.Fatalf("build.targets = %#v, want three targets", buildConfig["targets"])
 	}
 }
-
-[executed on device: mac.local (effa804b-2506-43be-be11-e66a5653a621)]
