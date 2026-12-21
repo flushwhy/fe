@@ -347,7 +347,11 @@ func canonicalRoot(root string) (string, error) {
 	}
 	real, err := filepath.EvalSymlinks(abs)
 	if err != nil {
-		return "", fmt.Errorf("resolve project directory %s: %w", abs, err)
+		if os.IsNotExist(err) {
+			real = filepath.Clean(abs)
+		} else {
+			return "", fmt.Errorf("resolve project directory %s: %w", abs, err)
+		}
 	}
 	info, err := os.Stat(real)
 	if err != nil {
@@ -360,6 +364,10 @@ func canonicalRoot(root string) (string, error) {
 }
 
 func loadRecord(root string) (Record, error) {
+	root, err := canonicalRoot(root)
+	if err != nil {
+		return Record{}, err
+	}
 	path, err := recordPath(root)
 	if err != nil {
 		return Record{}, err
