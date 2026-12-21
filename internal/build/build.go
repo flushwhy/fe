@@ -6,9 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"runtime"
+	"sort"
 	"strings"
 
 	"github.com/flushwhy/fe/internal/config"
@@ -24,14 +28,28 @@ type cacheRecord struct {
 	Output *cachedOutput `json:"output,omitempty"`
 }
 
+type targetCacheState struct {
+	Command  string            `json:"command"`
+	Platform string            `json:"platform"`
+	Dir      string            `json:"dir"`
+	Output   string            `json:"output"`
+	Env      map[string]string `json:"env,omitempty"`
+	Inputs   map[string]string `json:"inputs"`
+}
+
 // SplitCommand parses a command string into argv without invoking a shell.
 // Single and double quotes group arguments; backslash escapes the next character.
 func SplitCommand(command string) ([]string, error) {
+	return splitCommand(command, runtime.GOOS)
+}
+
+func splitCommand(command, goos string) ([]string, error) {
 	var args []string
 	var current strings.Builder
 	var quote rune
 	escaped, started := false, false
-	for _, r := range command {
+	runes := []rune(command)
+	for i, r := range runes {
 		if escaped {
 			current.WriteRune(r)
 			escaped = false
@@ -39,6 +57,11 @@ func SplitCommand(command string) ([]string, error) {
 			continue
 		}
 		if r == '\\' {
+			if goos == "windows" && i+1 < len(runes) && runes[i+1] != '\'' && runes[i+1] != '"' && runes[i+1] != ' ' && runes[i+1] != '\t' && runes[i+1] != '\n' && runes[i+1] != '\r' {
+				current.WriteRune(r)
+				started = true
+				continue
+			}
 			escaped = true
 			started = true
 			continue
@@ -165,15 +188,31 @@ func Run(cfg config.BuildConfig, opts Options, runner Runner) error {
 	}
 	fmt.Printf("Building %d target(s)...\n", len(targets))
 	for _, t := range targets {
+		if opts.NoCache || len(t.Inputs) == 0 {
+			label := t.Name
+			if label == "" {
+				label = t.Platform
+			}
+			reason := "no declared inputs (build.targets[].inputs); caching is disabled"
+			if opts.NoCache {
+				reason = "--no-cache was set"
+			}
+			fmt.Printf("Rebuild reason (%s): %s\n", label, reason)
+			if err := runTarget(t, runner); err != nil {
+				return err
+			}
+			continue
+		}
 		if !opts.NoCache && len(t.Inputs) > 0 {
 			cacheDir := opts.CacheDir
 			if cacheDir == "" {
 				cacheDir = filepath.Join(".fe", "cache")
 			}
-			key, err := targetCacheKey(t, ".")
+			state, err := targetCacheStateFor(t, ".")
 			if err != nil {
 				return err
 			}
+			key := targetCacheKeyFromState(t, state.Inputs)
 			marker := filepath.Join(cacheDir, key+".json")
 			if data, readErr := os.ReadFile(marker); readErr == nil {
 				var record cacheRecord
@@ -182,6 +221,15 @@ func Run(cfg config.BuildConfig, opts Options, runner Runner) error {
 					continue
 				}
 			}
+			reason, state, err := rebuildReasonWithState(t, cacheDir, state)
+			if err != nil {
+				return err
+			}
+			label := t.Name
+			if label == "" {
+				label = t.Platform
+			}
+			fmt.Printf("Rebuild reason (%s): %s\n", label, reason)
 			if err := runTarget(t, runner); err != nil {
 				return err
 			}
@@ -197,6 +245,9 @@ func Run(cfg config.BuildConfig, opts Options, runner Runner) error {
 				return err
 			}
 			if err := os.WriteFile(marker, data, 0644); err != nil {
+				return err
+			}
+			if err := saveTargetCacheState(t, cacheDir, state); err != nil {
 				return err
 			}
 			continue
@@ -271,8 +322,46 @@ func FilterByPlatform(targets []config.BuildTarget, platform string) []config.Bu
 // targetCacheKey hashes the command and declared input contents. Targets without
 // declared inputs are intentionally never cached.
 func targetCacheKey(t config.BuildTarget, root string) (string, error) {
+	state, err := targetCacheStateFor(t, root)
+	if err != nil {
+		return "", err
+	}
+	return targetCacheKeyFromState(t, state.Inputs), nil
+}
+
+func targetCacheKeyFromState(t config.BuildTarget, inputs map[string]string) string {
 	h := sha256.New()
 	h.Write([]byte(t.Cmd))
+	h.Write([]byte{0})
+	h.Write([]byte(t.Platform))
+	h.Write([]byte{0})
+	h.Write([]byte(t.Dir))
+	h.Write([]byte{0})
+	h.Write([]byte(t.Output))
+	env := hashedEnv(t.Env)
+	envKeys := make([]string, 0, len(env))
+	for key := range env {
+		envKeys = append(envKeys, key)
+	}
+	sort.Strings(envKeys)
+	for _, key := range envKeys {
+		h.Write([]byte(key + "=" + env[key]))
+		h.Write([]byte{0})
+	}
+	inputKeys := make([]string, 0, len(inputs))
+	for key := range inputs {
+		inputKeys = append(inputKeys, key)
+	}
+	sort.Strings(inputKeys)
+	for _, key := range inputKeys {
+		h.Write([]byte(key))
+		h.Write([]byte(inputs[key]))
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func targetCacheStateFor(t config.BuildTarget, root string) (targetCacheState, error) {
+	state := targetCacheState{Command: t.Cmd, Platform: t.Platform, Dir: t.Dir, Output: t.Output, Env: hashedEnv(t.Env), Inputs: map[string]string{}}
 	for _, input := range t.Inputs {
 		path := input
 		if !filepath.IsAbs(path) {
@@ -282,14 +371,13 @@ func targetCacheKey(t config.BuildTarget, root string) (string, error) {
 			}
 			path = filepath.Join(base, path)
 		}
-		data, err := os.ReadFile(path)
+		hash, err := hashFile(path)
 		if err != nil {
-			return "", fmt.Errorf("read build input %q: %w", input, err)
+			return state, fmt.Errorf("hash build input %q: %w", input, err)
 		}
-		h.Write([]byte(input))
-		h.Write(data)
+		state.Inputs[filepath.ToSlash(input)] = hash
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return state, nil
 }
 
 func outputPath(t config.BuildTarget) string {
@@ -309,12 +397,16 @@ func recordCachedOutput(t config.BuildTarget) (cacheRecord, error) {
 	if t.Output == "" {
 		return cacheRecord{}, nil
 	}
-	data, err := os.ReadFile(outputPath(t))
+	path := outputPath(t)
+	info, err := os.Stat(path)
 	if err != nil {
 		return cacheRecord{}, fmt.Errorf("build target %q did not produce declared output %q: %w", t.Name, t.Output, err)
 	}
-	hash := sha256.Sum256(data)
-	return cacheRecord{Output: &cachedOutput{Size: int64(len(data)), SHA256: hex.EncodeToString(hash[:])}}, nil
+	hash, err := hashFile(path)
+	if err != nil {
+		return cacheRecord{}, fmt.Errorf("hash build output %q: %w", path, err)
+	}
+	return cacheRecord{Output: &cachedOutput{Size: info.Size(), SHA256: hash}}, nil
 }
 
 func validateCachedOutput(t config.BuildTarget, record cacheRecord) bool {
@@ -324,12 +416,13 @@ func validateCachedOutput(t config.BuildTarget, record cacheRecord) bool {
 	if record.Output == nil {
 		return false
 	}
-	data, err := os.ReadFile(outputPath(t))
-	if err != nil {
+	path := outputPath(t)
+	info, err := os.Stat(path)
+	if err != nil || info.Size() != record.Output.Size {
 		return false
 	}
-	hash := sha256.Sum256(data)
-	return int64(len(data)) == record.Output.Size && hex.EncodeToString(hash[:]) == record.Output.SHA256
+	hash, err := hashFile(path)
+	return err == nil && hash == record.Output.SHA256
 }
 
 // RunHooks executes lifecycle commands through the same quote-safe, shell-free
@@ -353,6 +446,120 @@ func RunHooks(commands []string, dryRun bool, runner Runner) error {
 		if err := runner(command); err != nil {
 			return fmt.Errorf("hook %q failed: %w", argv[0], err)
 		}
+	}
+	return nil
+}
+
+func rebuildReason(t config.BuildTarget, cacheDir string) (string, targetCacheState, error) {
+	state, err := targetCacheStateFor(t, ".")
+	if err != nil {
+		return "", state, err
+	}
+	return rebuildReasonWithState(t, cacheDir, state)
+}
+
+func rebuildReasonWithState(t config.BuildTarget, cacheDir string, state targetCacheState) (string, targetCacheState, error) {
+	if cacheDir == "" {
+		cacheDir = filepath.Join(".fe", "cache")
+	}
+	statePath := targetStatePath(t, cacheDir)
+	data, err := os.ReadFile(statePath)
+	if errors.Is(err, os.ErrNotExist) {
+		return "no previous successful build record", state, nil
+	}
+	if err != nil {
+		return "", state, fmt.Errorf("read build cache state: %w", err)
+	}
+	var previous targetCacheState
+	if err := json.Unmarshal(data, &previous); err != nil {
+		return "previous build cache state is invalid", state, nil
+	}
+	if previous.Command != t.Cmd {
+		return "build target command changed (build.targets[].cmd)", state, nil
+	}
+	if previous.Platform != t.Platform {
+		return "target platform changed (build.targets[].platform)", state, nil
+	}
+	if previous.Dir != t.Dir {
+		return "working directory changed (build.targets[].dir)", state, nil
+	}
+	if previous.Output != t.Output {
+		return "declared output changed (build.targets[].output)", state, nil
+	}
+	if !reflect.DeepEqual(previous.Env, hashedEnv(t.Env)) {
+		return "environment overrides changed (build.targets[].env)", state, nil
+	}
+	keys := make([]string, 0, len(state.Inputs))
+	for key := range state.Inputs {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		if previous.Inputs[key] != state.Inputs[key] {
+			return "declared input changed: " + key, state, nil
+		}
+	}
+	for key := range previous.Inputs {
+		if _, ok := state.Inputs[key]; !ok {
+			return "declared input removed: " + key, state, nil
+		}
+	}
+	return "cached output missing or no valid cache entry", state, nil
+}
+
+func hashFile(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func hashedEnv(env map[string]string) map[string]string {
+	if len(env) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(env))
+	for key := range env {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	result := make(map[string]string, len(env))
+	for _, key := range keys {
+		h := sha256.Sum256([]byte(key + "=" + env[key]))
+		result[key] = hex.EncodeToString(h[:])
+	}
+	return result
+}
+
+func targetStatePath(t config.BuildTarget, cacheDir string) string {
+	identity := t.Name
+	if identity == "" {
+		identity = t.Platform
+	}
+	if identity == "" {
+		identity = t.Cmd
+	}
+	hash := sha256.Sum256([]byte(identity))
+	return filepath.Join(cacheDir, "targets", hex.EncodeToString(hash[:])+".json")
+}
+
+func saveTargetCacheState(t config.BuildTarget, cacheDir string, state targetCacheState) error {
+	path := targetStatePath(t, cacheDir)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("create target cache state directory: %w", err)
+	}
+	data, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return fmt.Errorf("write target cache state: %w", err)
 	}
 	return nil
 }

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -90,6 +91,7 @@ Config priority: env vars > .fe.yaml > conventions > defaults`,
 }
 
 func Execute() {
+	appendExitCodeHelp(rootCmd)
 	rootCmd.Long = strings.TrimRight(rootCmd.Long, "\n") + pluginHelpFooter()
 	if err := rootCmd.Execute(); err != nil {
 		args := os.Args[1:]
@@ -143,4 +145,25 @@ func loadProjectConfig() (*config.Config, error) {
 		}
 	}
 	return cfg, nil
+}
+
+func appendExitCodeHelp(parent *cobra.Command) {
+	for _, child := range parent.Commands() {
+		if !child.Hidden && child.Long == "" {
+			child.Long = child.Short
+		}
+		if !child.Hidden && !strings.Contains(child.Long, "Exit codes:") {
+			child.Long = strings.TrimRight(child.Long, "\n") + "\n\nExit codes: 0 on success; non-zero when validation or execution fails."
+		}
+		appendExitCodeHelp(child)
+	}
+}
+
+func writeJSONEnvelope(cmd *cobra.Command, payload any, label string) error {
+	encoder := json.NewEncoder(cmd.OutOrStdout())
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(payload); err != nil {
+		return fmt.Errorf("write %s JSON: %w", label, err)
+	}
+	return nil
 }

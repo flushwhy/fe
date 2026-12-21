@@ -83,7 +83,7 @@ func TestCleanPreservesModifiedUninstallerAndRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(root, "fe-uninstall.sh")
-	if err := os.WriteFile(path, []byte("# user modification" + string(rune(10))), 0o755); err != nil {
+	if err := os.WriteFile(path, []byte("# user modification"+string(rune(10))), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	result, err := Clean(root, false, false)

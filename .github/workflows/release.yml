@@ -373,8 +373,11 @@ jobs:
           set -euo pipefail
           butler_dir="$RUNNER_TEMP/butler"
           mkdir -p "$butler_dir"
-          curl -fsSL https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default -o "$butler_dir/butler.zip"
-          unzip -q "$butler_dir/butler.zip" -d "$butler_dir"
+          BUTLER_VERSION=15.32.0
+          BUTLER_SHA256=5db7b053fc9b578b86ffaf3520a12b952eb95c9225171cc5720dfbc9fe4574b3
+          curl -fsSL "https://github.com/itchio/butler/releases/download/v${BUTLER_VERSION}/butler-linux-amd64.zip" -o "$butler_dir/butler.zip"
+          echo "$BUTLER_SHA256  $butler_dir/butler.zip" | sha256sum --check --status
+          unzip -q -j "$butler_dir/butler.zip" -d "$butler_dir"
           chmod +x "$butler_dir/butler"
           sudo install -m 0755 "$butler_dir/butler" /usr/local/bin/butler
           butler -V
@@ -401,7 +404,7 @@ jobs:
     if: success() && !contains(needs.validate-release.outputs.tag, 'rolling')
     permissions:
       contents: write
-    uses: flushwhy/flushwhy/.github/workflows/append-release-sponsors.yml@main
+    uses: flushwhy/flushwhy/.github/workflows/append-release-sponsors.yml@ff9049855c187c2157df48e9e3ee1e159ce5bc87
     with:
       tag: ${{ needs.validate-release.outputs.tag }}
       repository: ${{ github.repository }}

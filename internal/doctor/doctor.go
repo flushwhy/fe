@@ -14,80 +14,55 @@ import (
 )
 
 type Result struct {
-	Name    string
-	OK      bool
-	Message string
-	Fix     string
+	Name    string `json:"name"`
+	OK      bool   `json:"ok"`
+	Message string `json:"message"`
+	Fix     string `json:"fix,omitempty"`
 }
 
-func Run() []Result {
+func Run() []Result { return RunWithOptions(false) }
+
+// RunWithOptions can suppress interactive progress output for machine-readable callers.
+func RunWithOptions(quiet bool) []Result {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return []Result{{Name: "working directory", OK: false, Message: err.Error()}}
 	}
-
 	var results []Result
-
-	_ = ui.RunSpinner("Detecting project type", func() error {
-		time.Sleep(150 * time.Millisecond) // let spinner render
-		return nil
-	})
-
+	if !quiet {
+		_ = ui.RunSpinner("Detecting project type", func() error { time.Sleep(150 * time.Millisecond); return nil })
+	}
 	lang := detectLang(cwd)
-	results = append(results, Result{
-		Name:    "project type",
-		OK:      lang != "",
-		Message: describeLang(lang, cwd),
-	})
-
-	_ = ui.RunSpinner("Checking common tools", func() error {
-		time.Sleep(100 * time.Millisecond)
-		return nil
-	})
-
-	results = append(results, checkBinary("git", ""))
-	results = append(results, checkBinary("make", "brew install make  /  apt install make"))
-
+	results = append(results, Result{Name: "project type", OK: lang != "", Message: describeLang(lang, cwd)})
+	if !quiet {
+		_ = ui.RunSpinner("Checking common tools", func() error { time.Sleep(100 * time.Millisecond); return nil })
+	}
+	results = append(results, checkBinary("git", ""), checkBinary("make", "brew install make  /  apt install make"))
 	switch lang {
 	case "c", "cpp":
-		_ = ui.RunSpinner("Checking C/C++ toolchain", func() error {
-			time.Sleep(100 * time.Millisecond)
-			return nil
-		})
-		results = append(results, checkBinary("clangd", "brew install llvm  /  apt install clangd"))
-		results = append(results, checkBinary("bear", "brew install bear  /  apt install bear"))
-		results = append(results, checkClangdConfig(cwd))
-		results = append(results, checkCompileCommands(cwd))
+		if !quiet {
+			_ = ui.RunSpinner("Checking C/C++ toolchain", func() error { time.Sleep(100 * time.Millisecond); return nil })
+		}
+		results = append(results, checkBinary("clangd", "brew install llvm  /  apt install clangd"), checkBinary("bear", "brew install bear  /  apt install bear"), checkClangdConfig(cwd), checkCompileCommands(cwd))
 		if lang == "cpp" {
-			results = append(results, checkBinary("cmake", "brew install cmake  /  apt install cmake"))
-			results = append(results, checkCMakeExportFlag(cwd))
+			results = append(results, checkBinary("cmake", "brew install cmake  /  apt install cmake"), checkCMakeExportFlag(cwd))
 		}
 	case "odin":
-		_ = ui.RunSpinner("Checking Odin toolchain", func() error {
-			time.Sleep(100 * time.Millisecond)
-			return nil
-		})
-		results = append(results, checkBinary("odin", "https://odin-lang.org/docs/install/"))
-		results = append(results, checkBinary("ols", "https://github.com/DanielGavin/ols"))
-		results = append(results, checkOLSConfig(cwd))
+		if !quiet {
+			_ = ui.RunSpinner("Checking Odin toolchain", func() error { time.Sleep(100 * time.Millisecond); return nil })
+		}
+		results = append(results, checkBinary("odin", "https://odin-lang.org/docs/install/"), checkBinary("ols", "https://github.com/DanielGavin/ols"), checkOLSConfig(cwd))
 	case "zig":
-		_ = ui.RunSpinner("Checking Zig toolchain", func() error {
-			time.Sleep(100 * time.Millisecond)
-			return nil
-		})
-		results = append(results, checkBinary("zig", "https://ziglang.org/download/"))
-		results = append(results, checkBinary("zls", "https://github.com/zigtools/zls"))
-		results = append(results, checkZLSConfig(cwd))
+		if !quiet {
+			_ = ui.RunSpinner("Checking Zig toolchain", func() error { time.Sleep(100 * time.Millisecond); return nil })
+		}
+		results = append(results, checkBinary("zig", "https://ziglang.org/download/"), checkBinary("zls", "https://github.com/zigtools/zls"), checkZLSConfig(cwd))
 	case "go":
-		_ = ui.RunSpinner("Checking Go toolchain", func() error {
-			time.Sleep(100 * time.Millisecond)
-			return nil
-		})
-		results = append(results, checkBinary("go", "https://go.dev/dl/"))
-		results = append(results, checkBinary("gopls", "go install golang.org/x/tools/gopls@latest"))
-		results = append(results, checkGoMod(cwd))
+		if !quiet {
+			_ = ui.RunSpinner("Checking Go toolchain", func() error { time.Sleep(100 * time.Millisecond); return nil })
+		}
+		results = append(results, checkBinary("go", "https://go.dev/dl/"), checkBinary("gopls", "go install golang.org/x/tools/gopls@latest"), checkGoMod(cwd))
 	}
-
 	return results
 }
 

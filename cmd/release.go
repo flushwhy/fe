@@ -1,11 +1,17 @@
 package cmd
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -56,6 +62,7 @@ CI example:
 		updateRepoRequested, _ := cmd.Flags().GetBool("update-repo")
 		channelSuffix, _ := cmd.Flags().GetString("channel-suffix")
 		dryRun, _ := cmd.Flags().GetBool("dry-run")
+		jsonOutput, _ := cmd.Flags().GetBool("json")
 		allowDirty, _ := cmd.Flags().GetBool("allow-dirty")
 		allowUnpushed, _ := cmd.Flags().GetBool("allow-unpushed")
 		gitState, gitErr := inspectReleaseGit()
@@ -74,7 +81,73 @@ CI example:
 				return err
 			}
 		}
+		if jsonOutput && !dryRun {
+			return fmt.Errorf("--json currently describes a non-executing release plan; combine it with --dry-run")
+		}
 		if dryRun {
+			sanity, sanityErr := checkReleaseSanity(cfg)
+			if !jsonOutput {
+				for _, item := range sanity {
+					status := "PASS"
+					if !item.OK {
+						status = "FAIL"
+					}
+					fmt.Fprintf(cmd.OutOrStdout(), "Release sanity %-5s %s: %s\n", status, item.Name, item.Message)
+				}
+			}
+			if sanityErr != nil {
+				sanity = append(sanity, releaseSanityCheck{Name: "release sanity", OK: false, Message: sanityErr.Error()})
+				if !jsonOutput {
+					return sanityErr
+				}
+			}
+			gitPreflightErr := validateReleaseGit(gitState, allowDirty, allowUnpushed)
+			if gitPreflightErr != nil {
+				sanity = append(sanity, releaseSanityCheck{Name: "git preflight", OK: false, Message: gitPreflightErr.Error()})
+			}
+			for _, item := range sanity {
+				if !item.OK {
+					if jsonOutput {
+						break
+					}
+					return fmt.Errorf("release sanity check failed: %s", item.Name)
+				}
+			}
+			if jsonOutput {
+				steps := []string{}
+				if !skipBuild {
+					steps = append(steps, "build")
+				}
+				if !skipPack {
+					steps = append(steps, "pack")
+				}
+				if !skipBmp {
+					steps = append(steps, "publish")
+				}
+				if changelogOutput != "" {
+					steps = append(steps, "changelog")
+				}
+				if packageFormat != "" {
+					steps = append(steps, "package")
+				}
+				if gumroadRequested {
+					steps = append(steps, "gumroad")
+				}
+				if updateRepoRequested {
+					steps = append(steps, "update-repository")
+				}
+				encoder := json.NewEncoder(cmd.OutOrStdout())
+				encoder.SetIndent("", "  ")
+				if err := encoder.Encode(map[string]any{"version": cfg.Release.Version, "steps": steps, "git": gitState, "sanity": sanity, "dry_run": true}); err != nil {
+					return err
+				}
+				for _, item := range sanity {
+					if !item.OK {
+						return fmt.Errorf("release sanity check failed: %s", item.Name)
+					}
+				}
+				return nil
+			}
 			if hookErr := build.RunHooks(cfg.Hooks.PreRelease, true, nil); hookErr != nil {
 				return hookErr
 			}
@@ -404,7 +477,7 @@ func writeReleaseChangelog(output string) error {
 func validateReleaseBuildDir(directory string) error {
 	entries, err := os.ReadDir(directory)
 	if err != nil {
-		return fmt.Errorf("release cannot upload: build output directory %q is unavailable (%w); configure build.targets in .fe.yaml or provide prebuilt platform folders and set butler.directory to their parent", directory, err)
+		return fmt.Errorf("release cannot upload: build output directory %q is unavailable (%w); configure build.targets in .fe.yaml or provide prebuilt platform folders and set build.output_dir to their parent", directory, err)
 	}
 	for _, entry := range entries {
 		if entry.IsDir() {
@@ -560,6 +633,7 @@ func printReleasePlan(cfg *config.Config, skipBuild, skipPack, skipBmp, gumroadR
 func init() {
 	rootCmd.AddCommand(releaseCmd)
 	releaseCmd.Flags().Bool("dry-run", false, "show the release plan without running commands or publishing")
+	releaseCmd.Flags().Bool("json", false, "emit a machine-readable release plan (requires --dry-run)")
 	releaseCmd.Flags().Bool("allow-dirty", false, "allow a release from a dirty Git working tree")
 	releaseCmd.Flags().Bool("allow-unpushed", false, "allow a release when the commit is not verified on a remote")
 	releaseCmd.Flags().Bool("skip-build", false, "skip the build step")
@@ -572,5 +646,226 @@ func init() {
 	releaseCmd.Flags().String("package-output", "", "package output path (defaults to dist/<project>-<version>.<format>)")
 	releaseCmd.Flags().String("userversion", "", "version string for itch.io channel")
 	releaseCmd.Flags().String("channel-suffix", "", "append a suffix to itch.io platform channels (for example rolling)")
-	viper.BindPFlag("butler.userversion", releaseCmd.Flags().Lookup("userversion"))
+	viper.BindPFlag("release.version", releaseCmd.Flags().Lookup("userversion"))
+}
+
+type releaseSanityCheck struct {
+	Name    string `json:"name"`
+	OK      bool   `json:"ok"`
+	Message string `json:"message"`
+}
+
+// checkReleaseSanity validates a generated artifact manifest without changing
+// files or creating a tag. A missing manifest/tag is reported as not-yet-ready.
+func checkReleaseSanity(cfg *config.Config) ([]releaseSanityCheck, error) {
+	checks := make([]releaseSanityCheck, 0)
+	version := strings.TrimSpace(cfg.Release.Version)
+	if version == "" {
+		checks = append(checks, releaseSanityCheck{Name: "release.version", OK: false, Message: "not configured; set release.version or pass --userversion"})
+		return checks, fmt.Errorf("release sanity check requires release.version")
+	}
+	manifestPath := filepath.Join(cfg.Build.OutputDir, "artifact-manifest.json")
+	data, err := os.ReadFile(manifestPath)
+	if errors.Is(err, os.ErrNotExist) {
+		checks = append(checks, releaseSanityCheck{Name: "artifact manifest", OK: true, Message: "not generated yet; checksums will be verified when artifact-manifest.json exists"})
+	} else if err != nil {
+		return checks, fmt.Errorf("read artifact manifest %q: %w", manifestPath, err)
+	} else {
+		var manifest artifactManifest
+		if err := json.Unmarshal(data, &manifest); err != nil {
+			return checks, fmt.Errorf("decode artifact manifest %q: %w", manifestPath, err)
+		}
+		if manifest.Version != "" && manifest.Version != version {
+			checks = append(checks, releaseSanityCheck{Name: "artifact manifest version", OK: false, Message: fmt.Sprintf("manifest has version %q but release.version is %q", manifest.Version, version)})
+		} else {
+			checks = append(checks, releaseSanityCheck{Name: "artifact manifest version", OK: true, Message: version})
+		}
+		root := cfg.Build.OutputDir
+		if root == "" {
+			root = "."
+		}
+		rootAbs, rootErr := filepath.Abs(root)
+		if rootErr != nil {
+			return checks, fmt.Errorf("resolve artifact root %q: %w", root, rootErr)
+		}
+		rootAbs, rootErr = filepath.EvalSymlinks(rootAbs)
+		if rootErr != nil {
+			return checks, fmt.Errorf("resolve artifact root %q: %w", root, rootErr)
+		}
+		for _, artifact := range manifest.Artifacts {
+			name := "checksum: " + artifact.Path
+			if filepath.IsAbs(artifact.Path) {
+				checks = append(checks, releaseSanityCheck{Name: name, OK: false, Message: "absolute artifact paths are not allowed"})
+				continue
+			}
+			targetAbs, resolveErr := gumroad.ResolveArtifactPath(rootAbs, artifact.Path)
+			if resolveErr != nil {
+				checks = append(checks, releaseSanityCheck{Name: name, OK: false, Message: resolveErr.Error()})
+				continue
+			}
+			info, statErr := os.Stat(targetAbs)
+			if statErr != nil {
+				checks = append(checks, releaseSanityCheck{Name: name, OK: false, Message: statErr.Error()})
+				continue
+			}
+			if info.Size() == 0 {
+				checks = append(checks, releaseSanityCheck{Name: name, OK: false, Message: "artifact is empty (zero bytes)"})
+				continue
+			}
+			file, openErr := os.Open(targetAbs)
+			if openErr != nil {
+				checks = append(checks, releaseSanityCheck{Name: name, OK: false, Message: openErr.Error()})
+				continue
+			}
+			hash := sha256.New()
+			_, copyErr := io.Copy(hash, file)
+			closeErr := file.Close()
+			if copyErr == nil {
+				copyErr = closeErr
+			}
+			if copyErr != nil {
+				checks = append(checks, releaseSanityCheck{Name: name, OK: false, Message: copyErr.Error()})
+				continue
+			}
+			actual := hex.EncodeToString(hash.Sum(nil))
+			sizeOK := info.Size() == artifact.Size
+			hashOK := strings.EqualFold(actual, artifact.SHA256)
+			message := "SHA-256 and size verified"
+			if !sizeOK {
+				message = fmt.Sprintf("size mismatch (manifest %d bytes, actual %d bytes)", artifact.Size, info.Size())
+			}
+			if !hashOK {
+				message = fmt.Sprintf("SHA-256 mismatch (manifest %s, actual %s)", artifact.SHA256, actual)
+			}
+			checks = append(checks, releaseSanityCheck{Name: name, OK: sizeOK && hashOK, Message: message})
+		}
+		manifestRel := filepath.ToSlash(manifestPath)
+		if repoRoot, rootErr := exec.Command("git", "rev-parse", "--show-toplevel").Output(); rootErr == nil {
+			manifestAbs, absErr := filepath.Abs(manifestPath)
+			if absErr == nil {
+				if rel, relErr := filepath.Rel(strings.TrimSpace(string(repoRoot)), manifestAbs); relErr == nil {
+					manifestRel = filepath.ToSlash(rel)
+				}
+			}
+		}
+		if tagList, tagErr := exec.Command("git", "tag", "--sort=-version:refname").Output(); tagErr == nil {
+			for _, tag := range strings.Fields(string(tagList)) {
+				if !isPreviousReleaseTag(tag, version) {
+					continue
+				}
+				commit, commitErr := exec.Command("git", "rev-parse", "--verify", "--end-of-options", tag+"^{commit}").Output()
+				if commitErr != nil {
+					continue
+				}
+				previousData, showErr := exec.Command("git", "show", strings.TrimSpace(string(commit))+":"+manifestRel).Output()
+				if showErr != nil {
+					continue
+				}
+				var previous artifactManifest
+				if json.Unmarshal(previousData, &previous) != nil {
+					continue
+				}
+				previousSizes := map[string]int64{}
+				for _, item := range previous.Artifacts {
+					previousSizes[item.Path] = item.Size
+				}
+				for _, item := range manifest.Artifacts {
+					if oldSize, ok := previousSizes[item.Path]; ok {
+						delta := item.Size - oldSize
+						sign := "+"
+						if delta < 0 {
+							sign = ""
+						}
+						checks = append(checks, releaseSanityCheck{Name: "artifact size: " + item.Path, OK: true, Message: fmt.Sprintf("%s vs %s: %s%d bytes", tag, version, sign, delta)})
+					}
+				}
+				break
+			}
+		}
+	}
+	tags, tagErr := exec.Command("git", "tag", "--list").Output()
+	if tagErr != nil {
+		checks = append(checks, releaseSanityCheck{Name: "git tag", OK: true, Message: "Git tags unavailable outside a repository"})
+	} else {
+		found := false
+		for _, tag := range strings.Fields(string(tags)) {
+			if tag == version || tag == "v"+version {
+				found = true
+				break
+			}
+		}
+		message := "no matching tag yet; it can be created after the release is prepared"
+		tagOK := true
+		if found {
+			message = "matching release tag exists"
+			tagName := version
+			if !containsString(strings.Fields(string(tags)), tagName) {
+				tagName = "v" + version
+			}
+			tagCommit, tagCommitErr := exec.Command("git", "rev-parse", "--verify", "--end-of-options", tagName+"^{commit}").Output()
+			headCommit, headCommitErr := exec.Command("git", "rev-parse", "HEAD").Output()
+			if tagCommitErr == nil && headCommitErr == nil && strings.TrimSpace(string(tagCommit)) != strings.TrimSpace(string(headCommit)) {
+				tagOK = false
+				message = fmt.Sprintf("tag %s points to a different commit than HEAD; do not reuse a published version", tagName)
+			}
+		}
+		checks = append(checks, releaseSanityCheck{Name: "git tag", OK: tagOK, Message: message})
+	}
+	return checks, nil
+}
+
+func parseReleaseVersion(value string) ([3]int, bool, bool) {
+	var parts [3]int
+	value = strings.TrimPrefix(strings.TrimSpace(value), "fe-v")
+	value = strings.TrimPrefix(value, "v")
+	value = strings.SplitN(value, "+", 2)[0]
+	preRelease := strings.Contains(value, "-")
+	value = strings.SplitN(value, "-", 2)[0]
+	segments := strings.Split(value, ".")
+	if len(segments) != 3 {
+		return parts, preRelease, false
+	}
+	for i, segment := range segments {
+		if segment == "" {
+			return parts, preRelease, false
+		}
+		for _, r := range segment {
+			if r < '0' || r > '9' {
+				return parts, preRelease, false
+			}
+		}
+		n, err := strconv.Atoi(segment)
+		if err != nil {
+			return parts, preRelease, false
+		}
+		parts[i] = n
+	}
+	return parts, preRelease, true
+}
+
+func isPreviousReleaseTag(tag, version string) bool {
+	candidate, candidatePre, candidateOK := parseReleaseVersion(tag)
+	current, _, currentOK := parseReleaseVersion(version)
+	if !candidateOK || !currentOK || candidatePre {
+		return false
+	}
+	for i := range candidate {
+		if candidate[i] < current[i] {
+			return true
+		}
+		if candidate[i] > current[i] {
+			return false
+		}
+	}
+	// Equal versions are the current release (or newer than its prerelease).
+	return false
+}
+
+func containsString(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
 }

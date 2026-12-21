@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 )
 
 var inspectNoCache bool
+var inspectJSON bool
 
 var inspectCmd = &cobra.Command{
 	Use:   "inspect [path]",
@@ -33,6 +35,11 @@ Examples:
 		}
 
 		out := cmd.OutOrStdout()
+		if inspectJSON {
+			encoder := json.NewEncoder(out)
+			encoder.SetIndent("", "  ")
+			return encoder.Encode(map[string]any{"cache_hit": cacheHit, "report": report})
+		}
 		if cacheHit {
 			fmt.Fprintln(out, "  Inspection cache: hit")
 		} else {
@@ -78,4 +85,5 @@ Examples:
 func init() {
 	rootCmd.AddCommand(inspectCmd)
 	inspectCmd.Flags().BoolVar(&inspectNoCache, "no-cache", false, "bypass the local inspection cache")
+	inspectCmd.Flags().BoolVar(&inspectJSON, "json", false, "emit the inspection report as machine-readable JSON")
 }

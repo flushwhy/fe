@@ -196,9 +196,13 @@ func (d Detector) detectMethod(ctx context.Context, method Method) (Installation
 		if err != nil {
 			return Installation{}, errors.New("rpm is not available")
 		}
-		owned, err := d.Run(ctx, rpm, "-qf", d.Executable)
-		if err != nil || !strings.Contains(strings.ToLower(string(owned)), "fe") {
-			return Installation{}, errors.New("RPM does not report ownership of the running executable")
+		executable, resolveErr := filepath.EvalSymlinks(d.Executable)
+		if resolveErr != nil {
+			return Installation{}, fmt.Errorf("resolve running executable symlink: %w", resolveErr)
+		}
+		owned, err := d.Run(ctx, rpm, "-qf", "--qf", "%{NAME}\n", executable)
+		if err != nil || strings.TrimSpace(string(owned)) != "fe" {
+			return Installation{}, errors.New("running executable is not owned by the exact RPM package fe")
 		}
 		out, err := d.Run(ctx, rpm, "-q", "--qf", "%{VERSION}-%{RELEASE}", "fe")
 		if err != nil {
@@ -394,6 +398,8 @@ func Candidate(ctx context.Context, install Installation) (string, error) {
 		return parseHomebrewCandidate(out)
 	case APT:
 		return parseAPTCandidate(out)
+	case RPM:
+		return parseRPMCandidate(out)
 	}
 
 	return "", fmt.Errorf("no Fe package candidate is available from configured %s sources", install.Method)
@@ -583,9 +589,9 @@ func UpdateCommand(method Method, channel string) (Command, error) {
 
 func parseRPMCandidate(out []byte) (string, error) {
 	for _, line := range strings.Split(string(out), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) >= 2 && strings.EqualFold(fields[0], "Version") {
-			return strings.TrimSpace(fields[1]), nil
+		key, value, ok := strings.Cut(line, ":")
+		if ok && strings.EqualFold(strings.TrimSpace(key), "Version") && strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value), nil
 		}
 	}
 	return "", errors.New("no Fe RPM candidate was found")

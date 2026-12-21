@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func TestBuildConfigValidateTargets(t *testing.T) {
@@ -123,5 +125,32 @@ func TestLegacyFallbackWarnsAndNeutralKeysSuppressWarning(t *testing.T) {
 	_ = r.Close()
 	if len(data) != 0 {
 		t.Fatalf("neutral keys should suppress warnings, got %s", data)
+	}
+}
+
+func TestDefaultYAMLDoesNotEmitDeprecatedButlerKeys(t *testing.T) {
+	if strings.Contains(DefaultYAML, "butler:") || strings.Contains(DefaultYAML, "butler.directory") || strings.Contains(DefaultYAML, "butler.userversion") {
+		t.Fatalf("default generated config must use only neutral keys:\n%s", DefaultYAML)
+	}
+	if !strings.Contains(DefaultYAML, "output_dir:") || !strings.Contains(DefaultYAML, "version:") {
+		t.Fatal("default config is missing neutral build/release keys")
+	}
+}
+
+func TestDefaultYAMLHasNoDuplicateKeys(t *testing.T) {
+	var document map[string]any
+	if err := yaml.Unmarshal([]byte(DefaultYAML), &document); err != nil {
+		t.Fatalf("DefaultYAML must parse strictly without duplicate keys: %v", err)
+	}
+	buildConfig, ok := document["build"].(map[string]any)
+	if !ok {
+		t.Fatalf("build must be a mapping, got %T", document["build"])
+	}
+	if buildConfig["output_dir"] != "builds" {
+		t.Fatalf("build.output_dir = %#v", buildConfig["output_dir"])
+	}
+	targets, ok := buildConfig["targets"].([]any)
+	if !ok || len(targets) != 3 {
+		t.Fatalf("build.targets = %#v, want three targets", buildConfig["targets"])
 	}
 }

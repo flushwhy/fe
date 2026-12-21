@@ -82,8 +82,8 @@ itchio:
   username: ""
   game: ""
 
-butler:
-  directory: "builds"
+release:
+  version: "1.2.3"
 
 godot:
   executable: "godot"
@@ -94,6 +94,7 @@ pack:
   output: "assets/spritesheet.png"
 
 build:
+  output_dir: "builds"
   targets:
     - name: linux-release
       platform: linux-x64

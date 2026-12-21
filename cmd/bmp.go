@@ -69,6 +69,6 @@ func init() {
 	bmpCmd.Flags().String("userversion", "", "optional version string")
 	viper.BindPFlag("itchio.username", bmpCmd.Flags().Lookup("username"))
 	viper.BindPFlag("itchio.game", bmpCmd.Flags().Lookup("game"))
-	viper.BindPFlag("butler.directory", bmpCmd.Flags().Lookup("directory"))
-	viper.BindPFlag("butler.userversion", bmpCmd.Flags().Lookup("userversion"))
+	viper.BindPFlag("build.output_dir", bmpCmd.Flags().Lookup("directory"))
+	viper.BindPFlag("release.version", bmpCmd.Flags().Lookup("userversion"))
 }
