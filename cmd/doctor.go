@@ -178,7 +178,7 @@ func smartDoctorChecks(cfg *config.Config, cfgErr error) []doctor.Result {
 		for _, name := range []string{"go", "cargo", "cmake", "xmake", "python3", "lua"} {
 			if path, lookErr := exec.LookPath(name); lookErr == nil {
 				version := "version unavailable"
-				if output, runErr := exec.Command(path, "--version").CombinedOutput(); runErr == nil && strings.TrimSpace(string(output)) != "" {
+				if output, runErr := knownToolVersion(name); runErr == nil && strings.TrimSpace(string(output)) != "" {
 					version = strings.Split(strings.TrimSpace(string(output)), "\n")[0]
 				}
 				results = append(results, doctor.Result{Name: "toolchain: " + name, OK: true, Message: path + " (" + version + ")"})
@@ -249,4 +249,26 @@ func smartDoctorChecks(cfg *config.Config, cfgErr error) []doctor.Result {
 	}
 	results = append(results, doctor.Result{Name: "PATH plugins", OK: true, Message: pluginMessage})
 	return results
+}
+
+// knownToolVersion runs only the fixed set of diagnostic tools listed by
+// smartDoctorChecks. Keeping executable names literal prevents project config
+// or discovered PATH entries from becoming command arguments.
+func knownToolVersion(name string) ([]byte, error) {
+	switch name {
+	case "go":
+		return exec.Command("go", "--version").CombinedOutput()
+	case "cargo":
+		return exec.Command("cargo", "--version").CombinedOutput()
+	case "cmake":
+		return exec.Command("cmake", "--version").CombinedOutput()
+	case "xmake":
+		return exec.Command("xmake", "--version").CombinedOutput()
+	case "python3":
+		return exec.Command("python3", "--version").CombinedOutput()
+	case "lua":
+		return exec.Command("lua", "--version").CombinedOutput()
+	default:
+		return nil, fmt.Errorf("unsupported diagnostic tool %q", name)
+	}
 }

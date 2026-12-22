@@ -266,3 +266,15 @@ func TestIsPreviousReleaseTagSkipsPrereleasesAndNewerVersions(t *testing.T) {
 		t.Fatal("stable version after a prerelease must not be selected as previous")
 	}
 }
+
+func TestReleaseManifestPathIsContainedInOutputDirectory(t *testing.T) {
+	root := t.TempDir()
+	got, err := releaseManifestPath(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(root, "artifact-manifest.json")
+	if got != want {
+		t.Fatalf("manifest path = %q, want %q", got, want)
+	}
+}

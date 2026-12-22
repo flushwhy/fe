@@ -325,7 +325,10 @@ CI example:
 			if commit == "" {
 				commit = strings.TrimSpace(os.Getenv("GITHUB_SHA"))
 			}
-			manifestPath := filepath.Join(cfg.Build.OutputDir, "artifact-manifest.json")
+			manifestPath, manifestPathErr := releaseManifestPath(cfg.Build.OutputDir)
+			if manifestPathErr != nil {
+				return writeJSONError(manifestPathErr)
+			}
 			if err := writeArtifactManifest(cfg.Build.OutputDir, manifestPath, cfg.Release.Version, commit); err != nil {
 				return fmt.Errorf("create artifact manifest: %w", err)
 			}
@@ -672,6 +675,25 @@ func init() {
 	viper.BindPFlag("release.version", releaseCmd.Flags().Lookup("userversion"))
 }
 
+// releaseManifestPath resolves the fixed manifest name beneath the configured
+// output directory. Cleaning and checking containment keeps configuration paths
+// from escaping the selected artifact root.
+func releaseManifestPath(outputDir string) (string, error) {
+	if strings.TrimSpace(outputDir) == "" {
+		outputDir = "."
+	}
+	root, err := filepath.Abs(filepath.Clean(outputDir))
+	if err != nil {
+		return "", fmt.Errorf("resolve release output directory %q: %w", outputDir, err)
+	}
+	manifest := filepath.Join(root, "artifact-manifest.json")
+	rel, err := filepath.Rel(root, manifest)
+	if err != nil || rel != "artifact-manifest.json" {
+		return "", fmt.Errorf("artifact manifest path escapes release output directory %q", outputDir)
+	}
+	return manifest, nil
+}
+
 type releaseSanityCheck struct {
 	Name    string `json:"name"`
 	OK      bool   `json:"ok"`
@@ -687,7 +709,10 @@ func checkReleaseSanity(cfg *config.Config) ([]releaseSanityCheck, error) {
 		checks = append(checks, releaseSanityCheck{Name: "release.version", OK: false, Message: "not configured; set release.version or pass --userversion"})
 		return checks, fmt.Errorf("release sanity check requires release.version")
 	}
-	manifestPath := filepath.Join(cfg.Build.OutputDir, "artifact-manifest.json")
+	manifestPath, manifestPathErr := releaseManifestPath(cfg.Build.OutputDir)
+	if manifestPathErr != nil {
+		return checks, manifestPathErr
+	}
 	data, err := os.ReadFile(manifestPath)
 	if errors.Is(err, os.ErrNotExist) {
 		checks = append(checks, releaseSanityCheck{Name: "artifact manifest", OK: true, Message: "not generated yet; checksums will be verified when artifact-manifest.json exists"})

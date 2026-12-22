@@ -143,8 +143,9 @@ func Portability(cfg *config.Config, root string) []Result {
 			return
 		}
 		windowsAbsolute := len(value) > 2 && ((value[1] == ':' && (value[2] == '\\' || value[2] == '/')) || strings.HasPrefix(value, `\\`))
-		if filepath.IsAbs(value) || windowsAbsolute {
-			results = append(results, Result{Name: "portable path: " + key, OK: false, Message: fmt.Sprintf("%s uses machine-specific absolute path %q", key, value), Fix: "use a project-relative path or an environment variable"})
+		clean := filepath.Clean(filepath.FromSlash(value))
+		if filepath.IsAbs(value) || windowsAbsolute || !filepath.IsLocal(clean) {
+			results = append(results, Result{Name: "portable path: " + key, OK: false, Message: fmt.Sprintf("%s must use a project-relative path without traversal: %q", key, value), Fix: "use a project-relative path or an environment variable"})
 		}
 	}
 	checkPath("build.output_dir", cfg.Build.OutputDir)
@@ -158,10 +159,19 @@ func Portability(cfg *config.Config, root string) []Result {
 	checkPath("pack.input", cfg.Pack.Input)
 	checkPath("pack.output", cfg.Pack.Output)
 
-	ignorePath := filepath.Join(abs, ".gitignore")
+	ignorePath := filepath.Join(filepath.Clean(abs), filepath.Clean(".gitignore"))
+	ignoreRel, ignoreRelErr := filepath.Rel(abs, ignorePath)
+	if ignoreRelErr != nil || ignoreRel != ".gitignore" {
+		return append(results, Result{Name: ".gitignore", OK: false, Message: "gitignore path escapes the project root"})
+	}
 	ignoreData, readErr := os.ReadFile(ignorePath)
 	ignore := string(ignoreData)
-	for _, entry := range []string{".fe/cache/", strings.TrimSuffix(filepath.ToSlash(cfg.Build.OutputDir), "/") + "/"} {
+	outputDir := filepath.Clean(filepath.FromSlash(cfg.Build.OutputDir))
+	entries := []string{".fe/cache/"}
+	if cfg.Build.OutputDir != "" {
+		entries = append(entries, strings.TrimSuffix(filepath.ToSlash(outputDir), "/")+"/")
+	}
+	for _, entry := range entries {
 		if entry == "/" {
 			continue
 		}
