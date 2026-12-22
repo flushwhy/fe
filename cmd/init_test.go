@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -46,7 +47,7 @@ func TestPromptProjectNameUsesEnteredValue(t *testing.T) {
 func TestInitFromExistingCreatesAndProtectsConfig(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
-	if err := os.WriteFile("go.mod", []byte("module example.com/demo\\n\\ngo 1.26\\n"), 0644); err != nil {
+	if err := os.WriteFile("go.mod", []byte("module example.com/demo\\n\\ngo 1.26\\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	run := func(args ...string) error {
@@ -66,7 +67,7 @@ func TestInitFromExistingCreatesAndProtectsConfig(t *testing.T) {
 	if err := run("--from-existing"); err == nil {
 		t.Fatal("expected overwrite refusal")
 	}
-	if err := os.WriteFile(".fe.yaml", []byte("original: true\\n"), 0644); err != nil {
+	if err := os.WriteFile(".fe.yaml", []byte("original: true\\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := run("--from-existing", "--force"); err != nil {
@@ -84,7 +85,7 @@ func TestInitFromExistingCreatesAndProtectsConfig(t *testing.T) {
 func TestInitFromExistingSuggestsXmakeBuild(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
-	if err := os.WriteFile("xmake.lua", []byte("set_project('sample')\\n"), 0644); err != nil {
+	if err := os.WriteFile("xmake.lua", []byte("set_project('sample')\\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	rootCmd.SetArgs([]string{"init", "--from-existing"})
@@ -97,5 +98,93 @@ func TestInitFromExistingSuggestsXmakeBuild(t *testing.T) {
 	}
 	if !strings.Contains(string(data), `cmd: "xmake build"`) {
 		t.Fatalf("missing Xmake build target:\\n%s", data)
+	}
+}
+
+func TestInitDetectDryRunPrintsPinnedConfigWithoutWriting(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	if err := os.WriteFile("go.mod", []byte("module example.test/detect\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(root, "bin")
+	if err := os.Mkdir(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range []string{"go"} {
+		if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin)
+	var output bytes.Buffer
+	rootCmd.SetOut(&output)
+	_ = initCmd.Flags().Set("from-existing", "false")
+	_ = initCmd.Flags().Set("template", "")
+	_ = initCmd.Flags().Set("detect", "false")
+	_ = initCmd.Flags().Set("dry-run", "false")
+	rootCmd.SetArgs([]string{"init", "--detect", "--dry-run"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "detected-build") || !strings.Contains(output.String(), `name: "`+filepath.Base(root)+`"`) || !strings.Contains(output.String(), "go build ./...") || !strings.Contains(output.String(), `command: "go"`) || !strings.Contains(output.String(), `- "test"`) || !strings.Contains(output.String(), `- "./..."`) {
+		t.Fatalf("unexpected generated YAML: %s", output.String())
+	}
+	if _, err := os.Stat(".fe.yaml"); !os.IsNotExist(err) {
+		t.Fatalf("dry-run wrote config: %v", err)
+	}
+	rootCmd.SetOut(os.Stdout)
+	_ = initCmd.Flags().Set("from-existing", "false")
+	_ = initCmd.Flags().Set("template", "")
+	_ = initCmd.Flags().Set("detect", "false")
+	_ = initCmd.Flags().Set("dry-run", "false")
+}
+
+func TestWriteDetectedProjectConfigProtectsExistingFiles(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".fe.yaml")
+	if err := os.WriteFile(path, []byte("original: true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeDetectedProjectConfig(path, "project:\n  name: demo\n", false); err == nil {
+		t.Fatal("expected overwrite refusal")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "original: true\n" {
+		t.Fatalf("existing config changed: %q", data)
+	}
+	if err := writeDetectedProjectConfig(path, "project:\n  name: demo\n", true); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Fatalf("config permissions = %o, want 600", info.Mode().Perm())
+	}
+}
+
+func TestWriteDetectedProjectConfigRejectsSymlink(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "target.yaml")
+	if err := os.WriteFile(target, []byte("original: true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, ".fe.yaml")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeDetectedProjectConfig(link, "project:\n  name: demo\n", true); err == nil {
+		t.Fatal("expected symlink refusal")
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "original: true\n" {
+		t.Fatalf("symlink target changed: %q", data)
 	}
 }

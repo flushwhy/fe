@@ -11,10 +11,13 @@ import (
 // Config is the single typed representation of .fe.yaml + env vars + flags.
 // Priority: env vars > .fe.yaml > conventions > defaults
 type Config struct {
+	Project   ProjectConfig   `mapstructure:"project"`
 	Itchio    ItchioConfig    `mapstructure:"itchio"`
 	Gumroad   GumroadConfig   `mapstructure:"gumroad"`
 	Butler    ButlerConfig    `mapstructure:"butler"`
 	Pack      PackConfig      `mapstructure:"pack"`
+	Package   PackageConfig   `mapstructure:"package"`
+	Check     CheckConfig     `mapstructure:"check"`
 	Transcode TranscodeConfig `mapstructure:"transcode"`
 	Build     BuildConfig     `mapstructure:"build"`
 	Release   ReleaseConfig   `mapstructure:"release"`
@@ -22,6 +25,11 @@ type Config struct {
 	Preflight PreflightConfig `mapstructure:"preflight"`
 	Updates   UpdatesConfig   `mapstructure:"updates"`
 	Hooks     HooksConfig     `mapstructure:"hooks"`
+}
+
+// ProjectConfig stores project metadata used by generated Fe configuration.
+type ProjectConfig struct {
+	Name string `mapstructure:"name"`
 }
 
 // HooksConfig defines optional argv-style lifecycle commands.
@@ -60,6 +68,18 @@ type PackConfig struct {
 	Input  string               `mapstructure:"input"`
 	Output string               `mapstructure:"output"`
 	Sheets map[string]PackSheet `mapstructure:"sheets"`
+}
+
+// PackageConfig optionally pins package input paths or a source directory.
+type PackageConfig struct {
+	Inputs []string `mapstructure:"inputs"`
+	Dir    string   `mapstructure:"dir"`
+}
+
+// CheckConfig pins a single argv-style project check command.
+type CheckConfig struct {
+	Command string   `mapstructure:"command"`
+	Args    []string `mapstructure:"args"`
 }
 
 // PackSheet configures one named spritesheet. Empty paths use conventions
