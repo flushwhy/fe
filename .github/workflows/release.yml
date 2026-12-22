@@ -236,7 +236,7 @@ jobs:
           cat dist/SHA256SUMS
 
       - name: Create release and upload binaries
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5
         with:
           tag_name: ${{ needs.validate-release.outputs.tag }}
           name: Fe ${{ needs.validate-release.outputs.tag }}
@@ -330,7 +330,7 @@ jobs:
           if (!(Test-Path "fe.$version.nupkg")) { throw "Chocolatey package was not created" }
 
       - name: Attach Chocolatey package to GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5
         with:
           tag_name: ${{ needs.validate-release.outputs.tag }}
           files: fe.*.nupkg
