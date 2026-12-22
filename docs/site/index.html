@@ -225,7 +225,7 @@
     <div class="wrap nav">
       <a class="brand" href="#top" aria-label="Fe home"><span class="brand-mark">fe</span><span>Fe</span></a>
       <nav class="navlinks" aria-label="Main navigation">
-        <a href="#workflow">Workflow</a><a href="#features">What it does</a><a href="#commands">Commands</a><a href="#downloads">Downloads</a><a href="#ecosystem">Ecosystem</a>
+        <a href="#workflow">Workflow</a><a href="#features">What it does</a><a href="#commands">Commands</a><a href="#downloads">Downloads</a><a href="#configuration">Configuration</a><a href="#ecosystem">Ecosystem</a>
       </nav>
       <a class="nav-cta" href="https://github.com/flushwhy/fe" target="_blank" rel="noreferrer">View on GitHub ↗</a>
     </div>
@@ -271,7 +271,7 @@
           <article class="feature clay reveal">
             <div class="feature-icon">✳</div><h3>Start with a real project</h3>
             <p>Browse reusable templates and scaffold a project without copying folders by hand. Keep templates separate and let them evolve independently.</p>
-            <span class="mini-code"><span>$</span> fe template list<br><span>$</span> fe init --template cpp-raylib-xmake --name starfall<br><br><span class="term-comment">✓ project scaffolded</span></span>
+            <span class="mini-code"><span>$</span> fe init --from-existing<br><br><span class="term-comment">✓ starter configuration created</span></span>
             <span class="mini-label">TEMPLATES · INIT · INSTALL</span>
           </article>
           <article class="feature clay reveal">
@@ -291,7 +291,7 @@
           </article>
           <article class="feature clay reveal">
             <div class="feature-icon">↗</div><h3>Ship with fewer surprises</h3>
-            <p>Preview release steps, package artifacts, generate changelogs and checksums, and publish to itch.io with Butler.</p>
+            <p>Preview builds and releases, create checksum manifests, and publish artifacts to GitHub Releases, itch.io, or configured storefront channels.</p>
             <span class="mini-label">RELEASE · MANIFEST · CHANGELOG · BMP</span>
           </article>
         </div>
@@ -321,15 +321,18 @@
         <div class="code-card reveal">
           <div class="terminal">
             <div class="termbar"><span class="traffic"></span><span class="traffic"></span><span class="traffic"></span><span class="termname">.fe.yaml · simplified example</span></div>
-            <pre><span class="comment"># Your build targets</span>
+            <pre><span class="comment"># Validate this file with Fe's published schema</span>
+$schema: https://flushwhy.com/schemas/fe.schema.json
+
 build:
   output_dir: <span class="key">builds</span>
-  targets:
-    - platform: <span class="key">linux-x64</span>
-      cmd: "cmake --build build"
 
+release:
+  version: <span class="key">1.0.0</span>
 
-<span class="comment"># Project metadata and more...</span></pre>
+hooks:
+  pre_build:
+    - "cmake --build build"</pre>
           </div>
         </div>
         <div class="split-copy reveal">
@@ -340,7 +343,7 @@ build:
           <div class="steps">
             <article class="step"><span class="step-num">1</span><div><h3>Get Fe</h3><p><a href="https://github.com/flushwhy/fe/releases" target="_blank" rel="noreferrer">Release downloads and installation ↗</a></p></div></article>
             <article class="step"><span class="step-num">2</span><div><h3>Find a template</h3><p><code>fe template list</code></p></div></article>
-            <article class="step"><span class="step-num">3</span><div><h3>Create a project</h3><p><code>fe init --template cpp-raylib-xmake --name my-game</code></p></div></article>
+            <article class="step"><span class="step-num">3</span><div><h3>Adopt an existing project</h3><p><code>fe init --from-existing</code></p></div></article>
             <article class="step"><span class="step-num">4</span><div><h3>See what's available</h3><p><code>fe --help</code> and <code>fe doctor</code></p></div></article>
           </div>
         </div>
@@ -359,11 +362,14 @@ build:
           <article class="release-card clay"><p class="release-status">Loading GitHub Releases…</p></article>
         </div>
         <article class="clay release-card" style="margin-top:20px">
-          <h3>Prefer your package manager?</h3>
-          <p class="release-status">macOS · <code>brew tap flushwhy/tap && brew install fe</code></p>
-          <p class="release-status">Debian / Ubuntu · download the matching <code>.deb</code>, then run <code>sudo apt install ./fe_VERSION_amd64.deb</code>.</p>
-          <p class="release-status">Windows · use <code>choco install fe</code> when the package is available from your Chocolatey source; otherwise use the Windows executable above.</p>
-          <p class="release-status">Fe does not add package-manager sources for you. Package-manager updates are for supported stable installations; direct binaries can be checked but are not replaced automatically.</p>
+          <h3>Install and update channels</h3>
+          <p class="release-status">macOS · Homebrew: <code>brew tap flushwhy/tap && brew install fe</code>; update with <code>brew upgrade flushwhy/tap/fe</code>.</p>
+          <p class="release-status">Debian / Ubuntu · install a release <code>.deb</code> with <code>sudo apt install ./fe_VERSION_amd64.deb</code>; update through APT.</p>
+          <p class="release-status">RPM Linux · install the matching <code>.rpm</code>; update through the configured RPM repository.</p>
+          <p class="release-status">Windows · Chocolatey (<code>choco install fe</code>), WinGet (<code>winget install --id Flushwhy.Fe --exact</code>), or Scoop (<code>scoop install fe</code>). Inno Setup and Microsoft Store installations are also recognized.</p>
+          <p class="release-status">The updater detects Chocolatey, Homebrew, APT, RPM, WinGet, Scoop, Inno Setup, and Microsoft Store ownership. Stable package-managed installs can be upgraded with <code>fe update</code>; Inno Setup and Store installs direct you to their installer/store update path. Direct binaries can check releases but are not replaced automatically.</p>
+          <p class="release-status">Channels: <code>stable</code> follows the latest versioned release. <code>rolling</code> checks the moving development build and is check-only; it is not automatically replaced by <code>fe update</code>.</p>
+          <p class="release-status">Fe does not add package-manager sources for you. Configure the appropriate source before installing or updating.</p>
           <div class="release-links"><a href="https://github.com/flushwhy/fe/blob/master/readme.md" target="_blank" rel="noreferrer">Full install instructions ↗</a></div>
         </article>
       </div>
@@ -408,8 +414,60 @@ build:
           <article class="command" data-search="bmp butler itch io upload push"><code>fe bmp</code><p>Push builds to itch.io through Butler.</p></article>
           <article class="command" data-search="tui terminal interface interactive"><code>fe tui</code><p>Open the local interactive terminal interface.</p></article>
           <article class="command" data-search="update updater package manager"><code>fe update</code><p>Check stable or rolling releases. Stable package-manager updates are supported; direct-binary and rolling installs are not updated automatically.</p></article>
+
+          <article class="command" data-search="init existing project adopt configuration"><code>fe init --from-existing</code><p>Create a starter Fe configuration in the current project; use <code>--force</code> to replace an existing file.</p></article>
+          <article class="command" data-search="build dry-run plan json no-cache cache rebuild inputs"><code>fe build --dry-run --json</code><p>Inspect the build plan as JSON without executing targets. Use <code>--no-cache</code> to force configured builds instead of reusing declared-input cache results.</p></article>
+          <article class="command" data-search="watch debounce smart rebuild cmake xmake"><code>fe watch --debounce 500ms</code><p>Debounce file changes before rebuilding; declared inputs and generated output/cache folders are handled separately.</p></article>
+          <article class="command" data-search="publish github release artifacts"><code>fe publish github</code><p>Create a GitHub Release and attach selected artifacts; <code>--dry-run</code> previews the publishing plan.</p></article>
+          <article class="command" data-search="manifest steamworks winget scoop package manifest"><code>fe manifest steamworks|winget|scoop</code><p>Generate reviewable distribution manifests for Steamworks, WinGet, or Scoop.</p></article>
+          <article class="command" data-search="doctor fix json diagnostics safe repair"><code>fe doctor --fix</code><p>Apply supported safe repairs; use <code>--dry-run</code> to preview. <code>--json</code> emits machine-readable checks and is separate from repair mode.</p></article>
+          <article class="command" data-search="preflight portability portable paths checks"><code>fe preflight</code><p>Check toolchains and portability risks, including configured paths and pre-build checks.</p></article>
+          <article class="command" data-search="release dry-run json plan"><code>fe release --dry-run --json</code><p>Emit the release plan, sanity checks, and Git context as JSON without publishing or running the release pipeline.</p></article>
+          <article class="command" data-search="add luals lua language server luarc"><code>fe add luals</code><p>Write Lua Language Server workspace configuration in <code>.luarc.json</code>.</p></article>
+          <article class="command" data-search="xmake detect project build system"><code>Xmake detection</code><p>Project inspection recognizes Xmake markers so setup and build guidance can follow the project's existing build system.</p></article>
+          <article class="command" data-search="hooks lifecycle pre build post build pre release post release"><code>hooks</code><p>Configure pre/post build and pre/post release commands in <code>.fe.yaml</code>.</p></article>
+          <article class="command" data-search="plugins path extension fe name executable"><code>fe-&#60;name&#62; PATH plugins</code><p>Extend Fe with executable plugins named <code>fe-&lt;name&gt;</code> in an absolute directory on <code>PATH</code>.</p></article>
         </div>
         <p class="no-results" id="no-results" hidden>No matching commands. Try a different search.</p>
+      </div>
+    </section>
+
+
+    <section class="section" id="configuration">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div class="kicker">Configuration · v1.0.0</div>
+          <h2>One schema. Clear lifecycle.</h2>
+          <p>Use the published JSON Schema to validate <code>.fe.yaml</code> in your editor or CI. The schema is versioned with Fe and documents the supported configuration shape.</p>
+          <div class="release-links"><a href="https://github.com/flushwhy/fe/blob/master/schemas/fe.schema.json" target="_blank" rel="noreferrer">Open schemas/fe.schema.json ↗</a><a href="https://flushwhy.com/schemas/fe.schema.json" target="_blank" rel="noreferrer">Schema URL ↗</a></div>
+        </div>
+        <div class="release-grid">
+          <article class="clay release-card">
+            <h3>Build and release metadata</h3>
+            <p class="release-status">Put generated files under <code>build.output_dir</code> and the version being shipped under <code>release.version</code>. These are the current, neutral configuration keys used by build, manifest, release, and publisher workflows.</p>
+            <p class="release-status">Migration note: legacy <code>butler.directory</code> and <code>butler.userversion</code> remain fallback inputs for older projects, but new configurations should use the neutral keys.</p>
+          </article>
+          <article class="clay release-card">
+            <h3>Lifecycle hooks</h3>
+            <p class="release-status">Use <code>hooks.pre_build</code>, <code>hooks.post_build</code>, <code>hooks.pre_release</code>, and <code>hooks.post_release</code> for optional commands around the corresponding workflows. Hooks run in their documented order and are checked by <code>fe doctor</code>.</p>
+          </article>
+          <article class="clay release-card">
+            <h3>Build plans and cache decisions</h3>
+            <p class="release-status"><code>fe build --dry-run</code> previews selected targets, commands, directories, declared inputs, and cache eligibility. Add <code>--json</code> for a machine-readable plan. Fe can reuse a cached result when declared inputs match; changed inputs require a rebuild. <code>--no-cache</code> disables that reuse.</p>
+          </article>
+          <article class="clay release-card">
+            <h3>Smart watch loop</h3>
+            <p class="release-status"><code>fe watch</code> batches bursts of file events using a debounce interval before rebuilding. It watches relevant project inputs and avoids generated areas such as <code>.git</code>, <code>.fe/cache</code>, and <code>build.output_dir</code>. Xmake project markers are recognized during project inspection.</p>
+          </article>
+          <article class="clay release-card">
+            <h3>Portable checks and diagnostics</h3>
+            <p class="release-status"><code>fe preflight</code> checks configured toolchains and portability conditions before build/release work. <code>fe doctor --fix</code> offers supported targeted repairs; <code>--dry-run</code> previews them. JSON output is available separately with <code>--json</code>.</p>
+          </article>
+          <article class="clay release-card">
+            <h3>Distribution and extension points</h3>
+            <p class="release-status"><code>fe publish github</code> creates a GitHub Release. <code>fe manifest steamworks</code>, <code>fe manifest winget</code>, and <code>fe manifest scoop</code> generate channel-specific manifests for review. Executable plugins follow the <code>fe-&lt;name&gt;</code> naming convention in an absolute directory on <code>PATH</code>.</p>
+          </article>
+        </div>
       </div>
     </section>
 
@@ -529,7 +587,7 @@ build:
       var stepLabel = document.getElementById("term-step");
       var skip = document.getElementById("term-skip");
       var sequence = [
-        { cmd: "fe init --template cpp-raylib-xmake --name starfall", lines: ["↳ creating project structure", "✓ Starfall is ready"] },
+        { cmd: "fe init --from-existing", lines: ["↳ creating project structure", "✓ Starfall is ready"] },
         { cmd: "fe setup", lines: ["↳ checking configured tools", "✓ setup checks complete"] },
         { cmd: "fe build", lines: ["↳ running configured targets", "✓ build workflow finished"] },
         { cmd: "fe release --dry-run", lines: ["↳ previewing release stages", "✓ plan ready — no files published"] }
@@ -590,9 +648,9 @@ build:
       var cards = Array.prototype.slice.call(document.querySelectorAll("#command-list .command"));
       var empty = document.getElementById("no-results");
       var help = {
-        "fe init": { about:"Create a new project from a language starter or a reusable Fe template.", usage:["fe init [language] --name <project>","fe init --template <template-id> --name <project>"], options:["--name <project>  Project name and directory.","--module <path>  Go module path (Go projects only).","--template <id>  Select a named template from fe-templates."], examples:["fe init cpp --name starfall","fe init --template cpp-raylib-xmake --name starfall"] },
+        "fe init": { about:"Create a new project from a language starter or a reusable Fe template.", usage:["fe init [language] --name <project>","fe init --template <template-id> --name <project>"], options:["--name <project>  Project name and directory.","--module <path>  Go module path (Go projects only).","--template <id>  Select a named template from fe-templates."], examples:["fe init cpp --name starfall","fe init --from-existing"] },
         "fe template list": { about:"Browse the remote templates published in the Fe templates repository.", examples:["fe template list"] },
-        "fe template update <template-id>": { about:"Download or refresh one template in Fe's local cache.", examples:["fe template update cpp-raylib-xmake"] },
+        "fe template update <template-id>": { about:"Download or refresh one template in Fe's local cache.", usage:["fe template update <template-id>"], examples:["fe template update <template-id>"] },
         "fe setup": { about:"Read-only inspection of the current project’s required and optional toolchains. It does not install software or modify project files.", usage:["fe setup [path]"], examples:["fe setup","fe setup ./game"] }, 
         "fe build": { about:"Build all configured targets, or choose a target by its name or platform.", options:["--target <name>  Build one configured target.","--platform <platform>  Build all targets for one platform.","--list-targets  List configured targets without building.","--container  Build inside a temporary container.","--runtime <docker|podman>  Choose the container runtime."], examples:["fe build","fe build --platform linux-x64"] },
         "fe watch": { about:"Watch a workspace and automate its development loop, including supported C++ rebuilds.", examples:["fe watch"] },
@@ -621,7 +679,7 @@ build:
         "fe release": { about:"Run the configured build, optional sprite packing, optional changelog and archive stages, then publish through Butler to itch.io.", options:["--dry-run  Print the plan without running the pipeline.","--skip-build  Skip build or export.","--skip-pack  Skip sprite packing.","--skip-bmp  Skip the itch.io upload.","--changelog-output <path>  Write Git-based release notes.","--package-format <zip|tar.gz>  Also archive build artifacts.","--package-output <path>  Choose the archive path.","--userversion <version>  Set the itch.io version.","--channel-suffix <suffix>  Add a suffix to Butler platform channels."], examples:["fe release --dry-run","fe release --package-format zip --skip-bmp"] },
         "fe bmp": { about:"Push the configured build output to itch.io using Butler.", examples:["fe bmp"] },
         "fe tui": { about:"Open Fe's interactive terminal interface in a local terminal.", examples:["fe tui"] },
-        "fe update": { about:"Check for Fe releases and update supported package-managed stable installations. Direct binaries can be checked but not replaced; rolling is check-only.", subcommands:[["check","Check the installed version and available release without changing anything."]], options:["--channel <stable|rolling>  Select the release channel.","--method <auto|chocolatey|homebrew|apt|direct>  Select or override the detected installation method.","--dry-run  Show the exact package-manager update command without running it."], examples:["fe update check","fe update --dry-run","fe update --channel rolling check"] }
+        "fe update": { about:"Check releases and update stable package-managed installations. Direct binaries are check-only; Inno Setup and Microsoft Store installs use their own update path. Rolling is check-only.", subcommands:[["check","Check the installed version and available release without changing anything."]], options:["--channel <stable|rolling>  Select the release channel.","--method <auto|chocolatey|homebrew|apt|rpm|winget|scoop|inno-setup|microsoft-store|direct>  Select or override the detected installation method.","--dry-run  Show the exact package-manager update command without running it."], examples:["fe update check","fe update --dry-run","fe update --method rpm --dry-run","fe update --channel rolling check"] },
       };
       function addList(parent, heading, items) {
         if (!items || !items.length) return;

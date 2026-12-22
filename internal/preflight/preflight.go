@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -170,7 +171,8 @@ func Portability(cfg *config.Config, root string) []Result {
 			}
 		}
 	}
-	for group, hooks := range map[string][]string{"hooks.pre_build": cfg.Hooks.PreBuild, "hooks.post_build": cfg.Hooks.PostBuild, "hooks.pre_release": cfg.Hooks.PreRelease, "hooks.post_release": cfg.Hooks.PostRelease} {
+	for _, item := range config.HookGroups(cfg) {
+		group, hooks := item.Name, item.Commands
 		for i, hook := range hooks {
 			parts, parseErr := build.SplitCommand(hook)
 			if parseErr != nil {
@@ -183,7 +185,7 @@ func Portability(cfg *config.Config, root string) []Result {
 			}
 			command := parts[0]
 			_, lookErr := exec.LookPath(command)
-			if lookErr != nil && (strings.ContainsRune(command, filepath.Separator) || filepath.IsAbs(command)) {
+			if lookErr != nil && (strings.ContainsAny(command, "/\\") || filepath.IsAbs(command)) {
 				candidate := command
 				if !filepath.IsAbs(candidate) {
 					candidate = filepath.Join(abs, candidate)
@@ -201,11 +203,10 @@ func Portability(cfg *config.Config, root string) []Result {
 }
 
 func gitignoreContains(content, entry string) bool {
-	entry = strings.TrimSuffix(filepath.ToSlash(entry), "/")
+	entry = path.Clean(strings.TrimSuffix(filepath.ToSlash(entry), "/"))
 	for _, line := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
 		line = strings.TrimSpace(line)
-		line = strings.TrimPrefix(line, "/")
-		line = strings.TrimSuffix(line, "/")
+		line = path.Clean(strings.TrimPrefix(filepath.ToSlash(line), "/"))
 		if line == entry {
 			return true
 		}

@@ -16,8 +16,8 @@ func findPlugin(name, pathValue string) (string, error) {
 		return "", nil
 	}
 	for _, dir := range filepath.SplitList(pathValue) {
-		if dir == "" {
-			dir = "."
+		if dir == "" || !filepath.IsAbs(dir) {
+			continue
 		}
 		candidate := filepath.Join(dir, "fe-"+name)
 		info, err := os.Stat(candidate)
@@ -50,6 +50,9 @@ func runPlugin(name string, args []string, pathValue string, stdin io.Reader, st
 func discoveredPlugins(pathValue string) []string {
 	seen := map[string]bool{}
 	for _, dir := range filepath.SplitList(pathValue) {
+		if dir == "" || !filepath.IsAbs(dir) {
+			continue
+		}
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			continue

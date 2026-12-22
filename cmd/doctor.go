@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -52,8 +51,9 @@ Run 'fe add <tool>' to fix most issues.`,
 		} else {
 			results = doctor.Run()
 		}
-		results = append(results, feProjectChecks()...)
-		results = append(results, smartDoctorChecks()...)
+		cfg, cfgErr := config.Load()
+		results = append(results, feProjectChecks(cfg, cfgErr)...)
+		results = append(results, smartDoctorChecks(cfg, cfgErr)...)
 		root, _ := os.Getwd()
 		results = append(results, doctor.CheckGeneratedUntracked(root))
 		if doctorFix {
@@ -69,15 +69,13 @@ Run 'fe add <tool>' to fix most issues.`,
 				fmt.Fprintln(cmd.OutOrStdout(), "Dry run: no files changed.")
 			}
 			results = doctor.Run()
-			results = append(results, feProjectChecks()...)
-			results = append(results, smartDoctorChecks()...)
+			results = append(results, feProjectChecks(cfg, cfgErr)...)
+			results = append(results, smartDoctorChecks(cfg, cfgErr)...)
 			results = append(results, doctor.CheckGeneratedUntracked(root))
 		}
 		if doctorJSON {
-			encoder := json.NewEncoder(cmd.OutOrStdout())
-			encoder.SetIndent("", "  ")
-			if err := encoder.Encode(map[string]any{"checks": results}); err != nil {
-				return fmt.Errorf("write doctor JSON: %w", err)
+			if err := writeJSONEnvelope(cmd, map[string]any{"checks": results}, "doctor"); err != nil {
+				return err
 			}
 			for _, result := range results {
 				if !result.OK {
@@ -104,9 +102,8 @@ func init() {
 	doctorCmd.Flags().BoolVar(&doctorJSON, "json", false, "emit check results as machine-readable JSON")
 }
 
-func feProjectChecks() []doctor.Result {
+func feProjectChecks(cfg *config.Config, err error) []doctor.Result {
 	var results []doctor.Result
-	cfg, err := config.Load()
 	if err != nil {
 		return []doctor.Result{{Name: "Fe config", OK: false, Message: err.Error(), Fix: "check .fe.yaml syntax and field types"}}
 	}
@@ -158,7 +155,7 @@ func feProjectChecks() []doctor.Result {
 
 // smartDoctorChecks adds structured project context that is useful in both
 // human and JSON output without executing configured build targets.
-func smartDoctorChecks() []doctor.Result {
+func smartDoctorChecks(cfg *config.Config, cfgErr error) []doctor.Result {
 	root, err := os.Getwd()
 	if err != nil {
 		return []doctor.Result{{Name: "project root", OK: false, Message: err.Error()}}
@@ -177,8 +174,7 @@ func smartDoctorChecks() []doctor.Result {
 		}
 		results = append(results, doctor.Result{Name: "build system", OK: true, Message: kind})
 	}
-	cfg, cfgErr := config.Load()
-	if cfgErr == nil {
+	if cfgErr == nil && cfg != nil {
 		for _, name := range []string{"go", "cargo", "cmake", "xmake", "python3", "lua"} {
 			if path, lookErr := exec.LookPath(name); lookErr == nil {
 				version := "version unavailable"
@@ -202,8 +198,11 @@ func smartDoctorChecks() []doctor.Result {
 			}
 		} else if os.IsNotExist(statErr) {
 			results = append(results, doctor.Result{Name: "cache", OK: true, Message: "not initialized; Fe will create .fe/cache when needed"})
+		} else {
+			results = append(results, doctor.Result{Name: "cache", OK: false, Message: statErr.Error(), Fix: "check permissions on the project .fe directory"})
 		}
-		for group, hooks := range map[string][]string{"hooks.pre_build": cfg.Hooks.PreBuild, "hooks.post_build": cfg.Hooks.PostBuild, "hooks.pre_release": cfg.Hooks.PreRelease, "hooks.post_release": cfg.Hooks.PostRelease} {
+		for _, item := range config.HookGroups(cfg) {
+			group, hooks := item.Name, item.Commands
 			for i, hook := range hooks {
 				parts, parseErr := build.SplitCommand(hook)
 				if parseErr != nil {
@@ -215,7 +214,7 @@ func smartDoctorChecks() []doctor.Result {
 					continue
 				}
 				_, hookErr := exec.LookPath(parts[0])
-				if hookErr != nil && (strings.Contains(parts[0], string(filepath.Separator)) || filepath.IsAbs(parts[0])) {
+				if hookErr != nil && (strings.ContainsAny(parts[0], "/\\") || filepath.IsAbs(parts[0])) {
 					candidate := parts[0]
 					if !filepath.IsAbs(candidate) {
 						candidate = filepath.Join(root, candidate)

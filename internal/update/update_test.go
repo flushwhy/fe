@@ -268,15 +268,28 @@ func TestDetectInnoSetupInstall(t *testing.T) {
 	}
 }
 func TestDetectRPMInstall(t *testing.T) {
-	d := Detector{GOOS: "linux", Executable: "/usr/bin/fe", LookPath: func(string) (string, error) { return "/usr/bin/rpm", nil }, Run: func(_ context.Context, _ string, args ...string) ([]byte, error) {
+	exe := filepath.Join(t.TempDir(), "fe")
+	if err := os.WriteFile(exe, []byte("binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var ownershipArgs []string
+	d := Detector{GOOS: "linux", Executable: exe, LookPath: func(string) (string, error) { return "/usr/bin/rpm", nil }, Run: func(_ context.Context, _ string, args ...string) ([]byte, error) {
 		if args[0] == "-qf" {
-			return []byte("fe-1.0-1.x86_64"), nil
+			ownershipArgs = append([]string(nil), args...)
+			return []byte("fe\n"), nil
 		}
 		return []byte("1.0-1"), nil
 	}}
 	got, err := d.Detect(context.Background(), RPM)
 	if err != nil || got.Method != RPM || got.PackageVersion != "1.0-1" {
 		t.Fatalf("%#v %v", got, err)
+	}
+	resolvedExe, resolveErr := filepath.EvalSymlinks(exe)
+	if resolveErr != nil {
+		t.Fatal(resolveErr)
+	}
+	if !reflect.DeepEqual(ownershipArgs, []string{"-qf", "--qf", "%{NAME}\n", resolvedExe}) {
+		t.Fatalf("RPM ownership query = %#v", ownershipArgs)
 	}
 }
 func TestUpgradeInstructionsCoverNewMethods(t *testing.T) {
@@ -298,5 +311,28 @@ func TestUpdateCommandsForWingetScoopRPM(t *testing.T) {
 		if err != nil || got.Name != tc.name || !reflect.DeepEqual(got.Args, tc.args) {
 			t.Errorf("%s: %#v %v", tc.m, got, err)
 		}
+	}
+}
+
+func TestDetectRPMInstallRequiresExactPackageName(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "fe")
+	if err := os.WriteFile(exe, []byte("binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d := Detector{GOOS: "linux", Executable: exe, LookPath: func(string) (string, error) { return "/usr/bin/rpm", nil }, Run: func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if args[0] == "-qf" {
+			return []byte("not-fe\n"), nil
+		}
+		return []byte("1.0-1"), nil
+	}}
+	if _, err := d.Detect(context.Background(), RPM); err == nil {
+		t.Fatal("expected unrelated package name to be rejected")
+	}
+}
+
+func TestParseRPMCandidate(t *testing.T) {
+	got, err := parseRPMCandidate([]byte("Name : fe\nVersion : 1.2.3\nRelease : 4\n"))
+	if err != nil || got != "1.2.3" {
+		t.Fatalf("parseRPMCandidate() = %q, %v", got, err)
 	}
 }

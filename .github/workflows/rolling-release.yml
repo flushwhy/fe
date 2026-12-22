@@ -163,7 +163,7 @@ jobs:
           find dist -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > dist/SHA256SUMS
 
       - name: Update rolling GitHub Release page
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5
         with:
           tag_name: rolling
           name: Fe Rolling Release
@@ -206,8 +206,11 @@ jobs:
           set -euo pipefail
           butler_dir="$RUNNER_TEMP/butler"
           mkdir -p "$butler_dir"
-          curl -fsSL https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default -o "$butler_dir/butler.zip"
-          unzip -q "$butler_dir/butler.zip" -d "$butler_dir"
+          BUTLER_VERSION=15.32.0
+          BUTLER_SHA256=5db7b053fc9b578b86ffaf3520a12b952eb95c9225171cc5720dfbc9fe4574b3
+          curl -fsSL "https://github.com/itchio/butler/releases/download/v${BUTLER_VERSION}/butler-linux-amd64.zip" -o "$butler_dir/butler.zip"
+          echo "$BUTLER_SHA256  $butler_dir/butler.zip" | sha256sum --check --status
+          unzip -q -j "$butler_dir/butler.zip" -d "$butler_dir"
           chmod +x "$butler_dir/butler"
           sudo install -m 0755 "$butler_dir/butler" /usr/local/bin/butler
           butler -V
