@@ -50,9 +50,34 @@ CI example:
   export ITCHIO_USERNAME=myuser ITCHIO_GAME=mygame
   fe release --userversion v1.2.3 --package-format zip`,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		// Read output-mode flags before loading configuration so even failures
+		// during setup can be reported using the requested JSON format.
+		dryRun, _ := cmd.Flags().GetBool("dry-run")
+		jsonOutput, _ := cmd.Flags().GetBool("json")
+		writeJSONError := func(err error) error {
+			if !dryRun || !jsonOutput {
+				return err
+			}
+			envelope := map[string]any{
+				"error": err.Error(),
+				"sanity": []releaseSanityCheck{{
+					Name:    "release",
+					OK:      false,
+					Message: err.Error(),
+				}},
+				"dry_run": true,
+			}
+			encoder := json.NewEncoder(cmd.OutOrStdout())
+			encoder.SetIndent("", "  ")
+			if encodeErr := encoder.Encode(envelope); encodeErr != nil {
+				return fmt.Errorf("encode release JSON error response: %w (original error: %v)", encodeErr, err)
+			}
+			return err
+		}
+
 		cfg, err := loadProjectConfig()
 		if err != nil {
-			return err
+			return writeJSONError(err)
 		}
 
 		skipBuild, _ := cmd.Flags().GetBool("skip-build")
@@ -61,24 +86,22 @@ CI example:
 		gumroadRequested, _ := cmd.Flags().GetBool("gumroad")
 		updateRepoRequested, _ := cmd.Flags().GetBool("update-repo")
 		channelSuffix, _ := cmd.Flags().GetString("channel-suffix")
-		dryRun, _ := cmd.Flags().GetBool("dry-run")
-		jsonOutput, _ := cmd.Flags().GetBool("json")
 		allowDirty, _ := cmd.Flags().GetBool("allow-dirty")
 		allowUnpushed, _ := cmd.Flags().GetBool("allow-unpushed")
 		gitState, gitErr := inspectReleaseGit()
 		if gitErr != nil {
-			return gitErr
+			return writeJSONError(gitErr)
 		}
 		changelogOutput, _ := cmd.Flags().GetString("changelog-output")
 		packageFormat, _ := cmd.Flags().GetString("package-format")
 		packageOutput, _ := cmd.Flags().GetString("package-output")
 		if packageFormat != "" && packageFormat != "zip" && packageFormat != "tar.gz" {
-			return fmt.Errorf("unsupported package format %q (use zip or tar.gz)", packageFormat)
+			return writeJSONError(fmt.Errorf("unsupported package format %q (use zip or tar.gz)", packageFormat))
 		}
 		if packageFormat != "" {
 			packageOutput, err = releasePackagePath(packageOutput, packageFormat, cfg.Release.Version)
 			if err != nil {
-				return err
+				return writeJSONError(err)
 			}
 		}
 		if jsonOutput && !dryRun {
