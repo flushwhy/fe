@@ -1,0 +1,21 @@
+{
+  "name": "fe-docs",
+  "version": "1.0.0",
+  "description": "VitePress documentation site for Fe CLI",
+  "main": "index.js",
+  "scripts": {
+    "docs:dev": "vitepress dev .",
+    "docs:build": "vitepress build .",
+    "docs:preview": "vitepress preview ."
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "devDependencies": {
+    "vitepress": "^1.6.4"
+  },
+  "private": true,
+  "overrides": {
+    "vite": "6.4.6",
+    "esbuild": "0.25.12"
+  }
+}

@@ -27,3 +27,8 @@ export/*
 
 # Added by goreleaser init:
 dist/
+
+# VitePress documentation dependencies and build output
+docs/node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/

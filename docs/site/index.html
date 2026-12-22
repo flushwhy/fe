@@ -219,13 +219,14 @@
       .reveal { opacity: 1; transform: none; }
     }
   </style>
+  <meta name="algolia-site-verification"  content="41E70420614C23C9" />
 </head>
 <body>
   <header class="topbar">
     <div class="wrap nav">
       <a class="brand" href="#top" aria-label="Fe home"><span class="brand-mark">fe</span><span>Fe</span></a>
       <nav class="navlinks" aria-label="Main navigation">
-        <a href="#workflow">Workflow</a><a href="#features">What it does</a><a href="#commands">Commands</a><a href="#downloads">Downloads</a><a href="#configuration">Configuration</a><a href="#ecosystem">Ecosystem</a>
+        <a href="#workflow">Workflow</a><a href="#features">What it does</a><a href="#commands">Commands</a><a href="#downloads">Downloads</a><a href="#configuration">Configuration</a><a href="#ecosystem">Ecosystem</a><a href="./docs/">Docs</a>
       </nav>
       <a class="nav-cta" href="https://github.com/flushwhy/fe" target="_blank" rel="noreferrer">View on GitHub ↗</a>
     </div>
@@ -322,7 +323,7 @@
           <div class="terminal">
             <div class="termbar"><span class="traffic"></span><span class="traffic"></span><span class="traffic"></span><span class="termname">.fe.yaml · simplified example</span></div>
             <pre><span class="comment"># Validate this file with Fe's published schema</span>
-$schema: https://flushwhy.com/schemas/fe.schema.json
+$schema: ./schemas/fe.schema.json
 
 build:
   output_dir: <span class="key">builds</span>
@@ -439,7 +440,7 @@ hooks:
           <div class="kicker">Configuration · v1.0.0</div>
           <h2>One schema. Clear lifecycle.</h2>
           <p>Use the published JSON Schema to validate <code>.fe.yaml</code> in your editor or CI. The schema is versioned with Fe and documents the supported configuration shape.</p>
-          <div class="release-links"><a href="https://github.com/flushwhy/fe/blob/master/schemas/fe.schema.json" target="_blank" rel="noreferrer">Open schemas/fe.schema.json ↗</a><a href="https://flushwhy.com/schemas/fe.schema.json" target="_blank" rel="noreferrer">Schema URL ↗</a></div>
+          <div class="release-links"><a href="https://github.com/flushwhy/fe/blob/master/schemas/fe.schema.json" target="_blank" rel="noreferrer">Open schemas/fe.schema.json ↗</a><a href="./schemas/fe.schema.json" target="_blank" rel="noreferrer">Schema URL ↗</a></div>
         </div>
         <div class="release-grid">
           <article class="clay release-card">
@@ -501,7 +502,7 @@ hooks:
     </section>
   </main>
 
-  <footer><div class="wrap footer-inner"><span>© Fe · Open-source project toolkit</span><nav class="footer-links" aria-label="Footer"><a href="#quickstart">Get started</a><a href="https://github.com/flushwhy/fe/blob/master/docs/getting-started.md" target="_blank" rel="noreferrer">Getting started</a><a href="https://github.com/flushwhy/fe/issues" target="_blank" rel="noreferrer">Issues</a><a href="https://github.com/flushwhy/fe-templates" target="_blank" rel="noreferrer">Templates</a><a href="./privacy.html">Privacy</a><a href="https://github.com/flushwhy/fe" target="_blank" rel="noreferrer">Source</a></nav></div></footer>
+  <footer><div class="wrap footer-inner"><span>© Fe · Open-source project toolkit</span><nav class="footer-links" aria-label="Footer"><a href="#quickstart">Get started</a><a href="./docs/getting-started">Getting started</a><a href="https://github.com/flushwhy/fe/issues" target="_blank" rel="noreferrer">Issues</a><a href="https://github.com/flushwhy/fe-templates" target="_blank" rel="noreferrer">Templates</a><a href="./docs/">Docs</a><a href="./docs/releasing">Releasing guide</a><a href="./docs/signed-update-repos">Signed updates</a><a href="./privacy.html">Privacy</a><a href="https://github.com/flushwhy/fe" target="_blank" rel="noreferrer">Source</a></nav></div></footer>
 
   <script>
     (function () {
