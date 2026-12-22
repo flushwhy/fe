@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -8,6 +10,10 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/spf13/viper"
+
+	"github.com/spf13/cobra"
 )
 
 func TestDiscoverCheckTasksDetectsGoProject(t *testing.T) {
@@ -76,5 +82,80 @@ func TestAnalyzerFailureDetailExplainsStartFailure(t *testing.T) {
 	got := analyzerFailureDetail("ruff check .", errors.New("executable not found"))
 	if !strings.Contains(got, "ruff check .") || !strings.Contains(got, "could not start") {
 		t.Fatalf("analyzerFailureDetail() = %q, want task and start-failure context", got)
+	}
+}
+
+func TestRunProjectCheckJSONReportsDetectedAndConfiguredSources(t *testing.T) {
+	for _, tc := range []struct{ source, marker string }{{"detected", "go.mod"}, {"config", ""}} {
+		t.Run(tc.source, func(t *testing.T) {
+			bin := t.TempDir()
+			if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin)
+			var output, stderr bytes.Buffer
+			cmd := &cobra.Command{}
+			cmd.SetOut(&output)
+			cmd.SetErr(&stderr)
+			if err := runProjectCheck(cmd, tc.source, tc.marker, "go", []string{"test", "./..."}, true, true); err != nil {
+				t.Fatal(err)
+			}
+			var got map[string]any
+			if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got["check_source"] != tc.source || got["detected_command"] != "go test ./..." {
+				t.Fatalf("unexpected JSON: %#v", got)
+			}
+		})
+	}
+}
+
+func TestCheckUsesExplicitConfigInsteadOfAutoDetection(t *testing.T) {
+	root := t.TempDir()
+	configPath := filepath.Join(root, ".fe.yaml")
+	if err := os.WriteFile(configPath, []byte("check:\n  command: go\n  args: [version]\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.test/demo\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(root, "bin")
+	if err := os.Mkdir(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Chdir(root)
+	viper.Reset()
+	cfgFile = ""
+	_ = rootCmd.PersistentFlags().Lookup("config").Value.Set("")
+	_ = checkCmd.Flags().Set("dry-run", "false")
+	_ = checkCmd.Flags().Set("json", "false")
+	t.Cleanup(func() {
+		rootCmd.SetOut(os.Stdout)
+		rootCmd.SetErr(os.Stderr)
+		rootCmd.SetArgs(nil)
+		_ = checkCmd.Flags().Set("dry-run", "false")
+		_ = checkCmd.Flags().Set("json", "false")
+		cfgFile = ""
+		_ = rootCmd.PersistentFlags().Lookup("config").Value.Set("")
+		viper.Reset()
+	})
+	var output, stderr bytes.Buffer
+	rootCmd.SetOut(&output)
+	rootCmd.SetErr(&stderr)
+	rootCmd.SetArgs([]string{"check", "--dry-run", "--json"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("check: %v; stderr=%s", err, stderr.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["check_source"] != "config" || got["detected_command"] != "go version" {
+		t.Fatalf("configured check was not preserved: %#v", got)
 	}
 }

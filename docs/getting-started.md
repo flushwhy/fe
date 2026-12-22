@@ -117,7 +117,7 @@ Use these commands for different levels of inspection:
 | `fe setup` | Lists required and optional tools for the detected project. | No |
 | `fe doctor` | Checks local tools and project configuration. | No |
 | `fe preflight` | Checks detected runtimes and runs configured pre-build checks. | Runs configured checks |
-| `fe check` | Runs available language-aware static analyzers. | Depends on the analyzer |
+| `fe check` | Runs a configured check command or detects a root test command; otherwise uses language-aware analyzers. | Depends on the selected tool |
 
 **Important:** `fe setup` is an inspection command. It does not install compilers, SDKs, engines, or other software.
 
@@ -150,6 +150,17 @@ release:
 ```
 
 The command above assumes you have already configured the CMake build directory. Fe runs the command you configure; it does not generate your CMake project or replace CMake.
+
+For an existing project, preview Fe's root-marker detection before writing a config:
+
+```sh
+fe init --detect --dry-run
+fe init --detect
+```
+
+This generates a minimal pinned build target and, when available, a `check:` command. Existing `.fe.yaml` files are protected unless you pass `--force`. If `check:` is omitted, `fe check` detects Go, Cargo, Zig, Dune, JavaScript package scripts, or Makefile test targets and runs the selected command directly with argv arguments (no shell). Use `fe check --dry-run --json` to inspect the selection.
+
+When `package:` has no `inputs` or `dir`, `fe package --dry-run` lists files in the one conventional output directory for the detected ecosystem. A single candidate can be accepted with `--accept-detected`; multiple candidates require an explicit `package.inputs` or `package.dir` choice to avoid including unrelated files.
 
 Configuration priority is:
 

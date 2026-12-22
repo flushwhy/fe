@@ -104,13 +104,26 @@ build:
       cmd: "x86_64-w64-mingw32-gcc -o builds/windows-x64/game.exe src/main.c"
 ```
 
+When `check:` is omitted, `fe check` detects a root test command for Go, Cargo, Zig, Dune, JavaScript package scripts, or a Makefile test target. Pin a command explicitly when you want stable behavior:
+
+```yaml
+check:
+  command: go
+  args: ["test", "./..."]
+
+package:
+  dir: "dist"
+```
+
+For an existing project, `fe init --detect --dry-run` previews a minimal pinned config; `fe init --detect` writes it, refusing to replace an existing `.fe.yaml` unless `--force` is supplied. `fe package --dry-run` lists candidates from the ecosystem's one conventional output directory. A single candidate requires `--accept-detected`; multiple candidates require explicit `package.inputs` or `package.dir` configuration.
+
 Configuration values can also be supplied through environment variables. Environment variables take priority over `.fe.yaml`, followed by Fe's conventions and defaults.
 
 ## Common commands
 
 | Command | Purpose |
 |---|---|
-| `fe init` | Create a project from a template; `fe init --from-existing` detects an existing project and drafts `.fe.yaml`. |
+| `fe init` | Create a project from a template; `fe init --from-existing` drafts a starter config, while `fe init --detect --dry-run` previews pinned build/test commands. |
 | `fe setup` | Read-only check of required and optional project tools. |
 | `fe build` | Run configured build targets. |
 | `fe export` | Export configured Godot presets. |
@@ -128,11 +141,11 @@ Configuration values can also be supplied through environment variables. Environ
 | `fe clean` | Remove Fe-managed files and registrations. |
 | `fe add` | Configure editor and language-server tooling. |
 | `fe install` | Install Odin source packages. |
-| `fe check` | Run available language-aware static analyzers. |
+| `fe check` | Run a configured check command or auto-detect a root test command; otherwise run available language-aware analyzers. |
 | `fe manifest` | Write an artifact inventory and SHA-256 checksums; `fe manifest steamworks`, `winget`, and `scoop` generate store/package manifests. |
 | `fe publish github` | Publish a GitHub release. |
 | `fe add luals` | Generate Lua Language Server workspace settings (`--library` adds a stub/library path; `--force` permits overwrite). |
-| `fe package` | Archive build artifacts as ZIP or tar.gz. |
+| `fe package` | Archive configured build artifacts; `--dry-run` previews safe detected candidates. |
 | `fe changelog` | Generate release notes from Git history and tags. |
 | `fe fix compile-commands` | Repair C/C++ compilation databases for clangd. |
 
