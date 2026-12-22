@@ -1,2 +1,5 @@
 exclude_paths:
   - CHANGELOG.md
+  - docs/.vitepress/
+  - docs/commands/
+  - docs/package-lock.json
