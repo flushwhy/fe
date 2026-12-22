@@ -12,22 +12,22 @@ func setupDetectorProject(t *testing.T, files ...string) string {
 	t.Helper()
 	root := t.TempDir()
 	bin := filepath.Join(root, "bin")
-	if err := os.Mkdir(bin, 0755); err != nil {
+	if err := os.Mkdir(bin, 0700); err != nil {
 		t.Fatal(err)
 	}
 	for _, tool := range []string{"make", "cmake", "zig", "cargo", "go", "dune", "npm", "pnpm", "yarn"} {
 		path := filepath.Join(bin, tool)
-		if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
+		if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	t.Setenv("PATH", bin)
 	for i := 0; i+1 < len(files); i += 2 {
 		path := filepath.Join(root, files[i])
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(files[i+1]), 0644); err != nil {
+		if err := os.WriteFile(path, []byte(files[i+1]), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -52,7 +52,7 @@ func TestDetectBuildCommandPriority(t *testing.T) {
 		t.Run(tt.file, func(t *testing.T) {
 			root := setupDetectorProject(t, tt.file, tt.content)
 			if tt.file == "CMakeLists.txt" {
-				if err := os.Mkdir(filepath.Join(root, "build"), 0755); err != nil {
+				if err := os.Mkdir(filepath.Join(root, "build"), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -125,7 +125,7 @@ func TestDetectBuildCommandCMakeRequiresConfiguredBuildDirectory(t *testing.T) {
 
 func TestDetectBuildCommandMissingToolIsActionable(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module x"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module x"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", t.TempDir())
@@ -137,11 +137,27 @@ func TestDetectBuildCommandMissingToolIsActionable(t *testing.T) {
 
 func TestDetectBuildCommandEmptyPATHDoesNotSearchCurrentDirectory(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module x"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module x"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", "")
 	if _, err := DetectBuildCommand(root); err == nil {
 		t.Fatal("expected missing-tool error with empty PATH")
+	}
+}
+
+func TestRootMarkerPathRejectsTraversal(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"../outside", "nested/Makefile", "."} {
+		if _, err := rootMarkerPath(root, name); err == nil {
+			t.Errorf("expected root marker %q to be rejected", name)
+		}
+	}
+	got, err := rootMarkerPath(root, "go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != filepath.Join(root, "go.mod") {
+		t.Fatalf("unexpected marker path %q", got)
 	}
 }

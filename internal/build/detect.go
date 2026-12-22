@@ -31,7 +31,11 @@ func DetectBuildCommand(root string) (*Detection, error) {
 
 	present := make(map[string]bool)
 	for _, name := range []string{"Makefile", "GNUmakefile", "CMakeLists.txt", "build.zig", "Cargo.toml", "go.mod", "dune-project", "package.json"} {
-		info, statErr := os.Lstat(filepath.Join(abs, name))
+		markerPath, pathErr := rootMarkerPath(abs, name)
+		if pathErr != nil {
+			return nil, pathErr
+		}
+		info, statErr := os.Lstat(markerPath)
 		if statErr == nil && info.Mode().IsRegular() {
 			present[name] = true
 		} else if statErr != nil && !os.IsNotExist(statErr) {
@@ -41,7 +45,11 @@ func DetectBuildCommand(root string) (*Detection, error) {
 
 	packageBuild := false
 	if present["package.json"] {
-		data, readErr := os.ReadFile(filepath.Join(abs, "package.json"))
+		packagePath, pathErr := rootMarkerPath(abs, "package.json")
+		if pathErr != nil {
+			return nil, pathErr
+		}
+		data, readErr := os.ReadFile(packagePath)
 		if readErr != nil {
 			return nil, fmt.Errorf("read package.json: %w", readErr)
 		}
@@ -79,7 +87,11 @@ func DetectBuildCommand(root string) (*Detection, error) {
 	case "Makefile", "GNUmakefile":
 		command = "make"
 	case "CMakeLists.txt":
-		info, statErr := os.Stat(filepath.Join(abs, "build"))
+		buildPath, pathErr := rootMarkerPath(abs, "build")
+		if pathErr != nil {
+			return nil, pathErr
+		}
+		info, statErr := os.Stat(buildPath)
 		if statErr != nil || !info.IsDir() {
 			return nil, fmt.Errorf("detected CMakeLists.txt, but the build/ directory is missing; configure the project first (for example, cmake -S . -B build) or define an explicit build: command in .fe.yaml")
 		}
@@ -94,9 +106,17 @@ func DetectBuildCommand(root string) (*Detection, error) {
 		command, args = "dune", []string{"build"}
 	case "package.json":
 		command, args = "npm", []string{"run", "build"}
-		if _, err := os.Stat(filepath.Join(abs, "pnpm-lock.yaml")); err == nil {
+		pnpmLock, pathErr := rootMarkerPath(abs, "pnpm-lock.yaml")
+		if pathErr != nil {
+			return nil, pathErr
+		}
+		yarnLock, pathErr := rootMarkerPath(abs, "yarn.lock")
+		if pathErr != nil {
+			return nil, pathErr
+		}
+		if _, err := os.Stat(pnpmLock); err == nil {
 			command = "pnpm"
-		} else if _, err := os.Stat(filepath.Join(abs, "yarn.lock")); err == nil {
+		} else if _, err := os.Stat(yarnLock); err == nil {
 			command = "yarn"
 			args = []string{"run", "build"}
 		}
@@ -106,4 +126,19 @@ func DetectBuildCommand(root string) (*Detection, error) {
 		return nil, fmt.Errorf("detected %s, but %q is not available on PATH; install %s or add it to PATH", file, command, command)
 	}
 	return &Detection{File: file, Command: command, Args: args, Matches: matches}, nil
+}
+
+// rootMarkerPath accepts only one root-level name and verifies the resulting
+// path remains inside the project root before any filesystem operation.
+func rootMarkerPath(root, name string) (string, error) {
+	clean := filepath.Clean(name)
+	if !filepath.IsLocal(clean) || clean == "." || filepath.Base(clean) != clean {
+		return "", fmt.Errorf("invalid root build marker %q", name)
+	}
+	joined := filepath.Join(filepath.Clean(root), clean)
+	rel, err := filepath.Rel(filepath.Clean(root), joined)
+	if err != nil || rel != clean {
+		return "", fmt.Errorf("build marker %q escapes project root", name)
+	}
+	return joined, nil
 }

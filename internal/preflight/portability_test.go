@@ -40,3 +40,14 @@ func TestPortabilityAcceptsRelativePathsAndCompleteIgnoreEntries(t *testing.T) {
 		}
 	}
 }
+
+func TestPortabilityRejectsRelativePathTraversal(t *testing.T) {
+	cfg := &config.Config{Build: config.BuildConfig{OutputDir: "../../outside"}}
+	results := Portability(cfg, t.TempDir())
+	for _, result := range results {
+		if result.Name == "portable path: build.output_dir" && !result.OK {
+			return
+		}
+	}
+	t.Fatalf("expected traversal path to be rejected, got %#v", results)
+}

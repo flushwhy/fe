@@ -41,11 +41,11 @@ func TestRunDetectedBuildDryRunDoesNotExecute(t *testing.T) {
 	root := t.TempDir()
 	marker := filepath.Join(root, "executed")
 	bin := filepath.Join(root, "bin")
-	if err := os.Mkdir(bin, 0755); err != nil {
+	if err := os.Mkdir(bin, 0700); err != nil {
 		t.Fatal(err)
 	}
 	tool := filepath.Join(bin, "fe-test-detected")
-	if err := os.WriteFile(tool, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0755); err != nil {
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
@@ -115,7 +115,7 @@ func TestBuildJSONConfiguredSourceRemainsConfig(t *testing.T) {
 	root := t.TempDir()
 	configPath := filepath.Join(root, ".fe.yaml")
 	contents := "build:\n  targets:\n    - platform: test\n      cmd: \\\"echo configured\\\"\n"
-	if err := os.WriteFile(configPath, []byte(contents), 0644); err != nil {
+	if err := os.WriteFile(configPath, []byte(contents), 0600); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(root)
@@ -150,7 +150,7 @@ func TestBuildJSONConfiguredSourceRemainsConfig(t *testing.T) {
 
 func TestBuildMissingTargetDoesNotFallBackToDetectedBuild(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.test/demo\n"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.test/demo\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(root)
@@ -186,19 +186,19 @@ func TestBuildMissingTargetDoesNotFallBackToDetectedBuild(t *testing.T) {
 
 func TestBuildAutoDetectDryRunJSONUsesDetectedCommandWithoutExecuting(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.test/demo\n"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.test/demo\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	configPath := filepath.Join(root, ".fe.yaml")
-	if err := os.WriteFile(configPath, []byte("build: {}\n"), 0644); err != nil {
+	if err := os.WriteFile(configPath, []byte("build: {}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(root, "bin")
-	if err := os.Mkdir(bin, 0755); err != nil {
+	if err := os.Mkdir(bin, 0700); err != nil {
 		t.Fatal(err)
 	}
 	marker := filepath.Join(root, "executed")
-	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0755); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
