@@ -3,6 +3,8 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/flushwhy/fe/internal/build"
@@ -29,7 +31,11 @@ Example .fe.yaml:
 
 Use --target to select a named target, --platform to build every target for
 one platform, or --list-targets to inspect the configured targets. Existing
-platform-only configurations remain supported.`,
+platform-only configurations remain supported.
+
+When no build targets are configured, Fe detects a supported build system from
+project-root files and runs its conventional build command. Define build.targets
+in .fe.yaml to pin the build behavior explicitly.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cfg, err := loadProjectConfig()
 		if err != nil {
@@ -94,6 +100,27 @@ platform-only configurations remain supported.`,
 			defer restorePath()
 		}
 
+		// A requested target must continue through the configured-target selector;
+		// convention detection must never hide a missing named target.
+		if target != "" || platform != "" {
+			if _, err := selectBuildTargets(cfg.Build.Targets, target, platform); err != nil {
+				return err
+			}
+		}
+
+		// Configured targets (or a container command) are explicit build
+		// configuration. Only an otherwise unconfigured build uses conventions.
+		if shouldDetectBuild(cfg, target, platform) {
+			detected, detectErr := build.DetectBuildCommand(".")
+			if detectErr != nil {
+				return detectErr
+			}
+			if detected == nil {
+				return &ui.CommandError{Message: "no build command configured or detected", Hint: "add build.targets to .fe.yaml or a supported build manifest to the project root"}
+			}
+			return runDetectedBuild(cmd, cfg, detected, dryRun, jsonOutput)
+		}
+
 		if errs := cfg.Validate("build"); len(errs) > 0 {
 			return &ui.CommandError{
 				Message: "build configuration is invalid",
@@ -133,7 +160,7 @@ platform-only configurations remain supported.`,
 			}
 			encoder := json.NewEncoder(cmd.OutOrStdout())
 			encoder.SetIndent("", "  ")
-			return encoder.Encode(map[string]any{"targets": plans, "dry_run": true})
+			return encoder.Encode(map[string]any{"targets": plans, "dry_run": true, "build_source": "config", "detected_command": ""})
 		}
 		if dryRun {
 			if err := build.RunHooks(cfg.Hooks.PreBuild, true, nil); err != nil {
@@ -163,6 +190,70 @@ platform-only configurations remain supported.`,
 		ui.Elapsed(start)
 		return nil
 	},
+}
+
+func shouldDetectBuild(cfg *config.Config, target, platform string) bool {
+	if cfg == nil || target != "" || platform != "" {
+		return false
+	}
+	return len(cfg.Build.Targets) == 0 && strings.TrimSpace(cfg.Build.Container.Command) == ""
+}
+
+func runDetectedBuild(cmd *cobra.Command, cfg *config.Config, detected *build.Detection, dryRun, jsonOutput bool) error {
+	argv := append([]string{detected.Command}, detected.Args...)
+	commandText := strings.Join(argv, " ")
+	if jsonOutput && !dryRun {
+		return fmt.Errorf("--json currently describes a non-executing plan; combine it with --dry-run")
+	}
+	if len(detected.Matches) > 1 {
+		others := strings.Join(detected.Matches[1:], ", ")
+		message := fmt.Sprintf("Other root build files also match: %s. Setting build: in .fe.yaml pins the build command.", others)
+		if jsonOutput {
+			fmt.Fprintln(cmd.ErrOrStderr(), message)
+		} else {
+			fmt.Fprintln(cmd.OutOrStdout(), message)
+		}
+	}
+	message := fmt.Sprintf("Detected %s -> %s", detected.File, commandText)
+	if jsonOutput {
+		fmt.Fprintln(cmd.ErrOrStderr(), message)
+	} else {
+		fmt.Fprintln(cmd.OutOrStdout(), message)
+	}
+	if jsonOutput {
+		encoder := json.NewEncoder(cmd.OutOrStdout())
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(map[string]any{
+			"targets": []any{}, "dry_run": true,
+			"build_source": "detected", "detected_command": commandText,
+		})
+	}
+	if dryRun {
+		if err := build.RunHooks(cfg.Hooks.PreBuild, true, nil); err != nil {
+			return err
+		}
+		if err := build.RunHooks(cfg.Hooks.PostBuild, true, nil); err != nil {
+			return err
+		}
+		return nil
+	}
+	if err := runConfiguredPreflight(cfg, "build"); err != nil {
+		return err
+	}
+	if err := build.RunHooks(cfg.Hooks.PreBuild, false, nil); err != nil {
+		return err
+	}
+	start := time.Now()
+	process := exec.Command(argv[0], argv[1:]...)
+	process.Stdout, process.Stderr = cmd.OutOrStdout(), cmd.ErrOrStderr()
+	if err := process.Run(); err != nil {
+		return &ui.CommandError{Message: "detected build command failed", Cause: err, Hint: "review the compiler output and verify the detected build tool is installed"}
+	}
+	if err := build.RunHooks(cfg.Hooks.PostBuild, false, nil); err != nil {
+		return err
+	}
+	ui.Elapsed(start)
+	return nil
 }
 
 func selectBuildTargets(configured []config.BuildTarget, target, platform string) ([]config.BuildTarget, error) {
