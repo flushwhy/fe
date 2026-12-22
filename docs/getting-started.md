@@ -251,7 +251,7 @@ Use the release page to install a newer direct binary manually. Do not assume `f
 
 ## Command reference
 
-Run `fe --help` for the full command tree, or `fe <command> --help` for flags and examples. The website's [command explorer](https://flushwhy.github.io/fe/#commands) provides a searchable overview.
+Run `fe --help` for the full command tree, or `fe <command> --help` for flags and examples. The [command reference](/commands/) documents every CLI command, flag, and default.
 
 ## Help and issues
 

@@ -1,0 +1,19 @@
+{
+  "name": "fe-terminal",
+  "type": "dark",
+  "colors": {
+    "editor.background": "#17251e",
+    "editor.foreground": "#dfe9dc",
+    "editorLineNumber.foreground": "#829485",
+    "editorLineNumber.activeForeground": "#dfe9dc"
+  },
+  "tokenColors": [
+    { "scope": ["comment", "punctuation.definition.comment"], "settings": { "foreground": "#809184", "fontStyle": "italic" } },
+    { "scope": ["keyword", "storage", "storage.type", "keyword.control"], "settings": { "foreground": "#9dc79e" } },
+    { "scope": ["string", "string.quoted", "punctuation.definition.string"], "settings": { "foreground": "#e7c47b" } },
+    { "scope": ["constant.numeric", "constant.language", "constant.character"], "settings": { "foreground": "#d17b51" } },
+    { "scope": ["entity.name.function", "support.function", "entity.name.type"], "settings": { "foreground": "#a6c7a6" } },
+    { "scope": ["variable", "variable.parameter", "meta.definition.variable"], "settings": { "foreground": "#dfe9dc" } },
+    { "scope": ["operator", "punctuation"], "settings": { "foreground": "#b6c6b4" } }
+  ]
+}

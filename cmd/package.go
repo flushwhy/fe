@@ -222,10 +222,14 @@ func stagePackageInputs(root string, inputs []string) (string, error) {
 		if !info.Mode().IsRegular() {
 			return cleanup(fmt.Errorf("package input %q is not a regular file", input))
 		}
-		destination := filepath.Join(staging, clean)
+		destination, destinationErr := containedPackagePath(staging, clean)
+		if destinationErr != nil {
+			return cleanup(fmt.Errorf("validate package staging path %q: %w", input, destinationErr))
+		}
 		if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
 			return cleanup(err)
 		}
+		// #nosec G304 -- path was validated as local and contained before this file operation.
 		in, openErr := os.Open(source)
 		if openErr != nil {
 			return cleanup(openErr)
@@ -235,6 +239,7 @@ func stagePackageInputs(root string, inputs []string) (string, error) {
 			_ = in.Close()
 			return cleanup(fmt.Errorf("package input %q changed while opening", input))
 		}
+		// #nosec G304 -- path was validated as local and contained before this file operation.
 		out, createErr := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if createErr != nil {
 			_ = in.Close()
