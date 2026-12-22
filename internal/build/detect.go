@@ -142,3 +142,150 @@ func rootMarkerPath(root, name string) (string, error) {
 	}
 	return joined, nil
 }
+
+// DetectCheckCommand detects one conventional root-level test command. It only
+// inspects known marker files and keeps arguments separate from executables.
+func DetectCheckCommand(root string) (*Detection, error) {
+	if root == "" {
+		root = "."
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return nil, fmt.Errorf("resolve project root: %w", err)
+	}
+	choose := func(file, command string, args ...string) (*Detection, error) {
+		if _, err := exec.LookPath(command); err != nil {
+			return nil, fmt.Errorf("detected %s, but %q is not available on PATH; install %s or add it to PATH", file, command, command)
+		}
+		return &Detection{File: file, Command: command, Args: args, Matches: []string{file}}, nil
+	}
+	for _, tc := range []struct {
+		file, command string
+		args          []string
+	}{
+		{"go.mod", "go", []string{"test", "./..."}},
+		{"Cargo.toml", "cargo", []string{"test"}},
+		{"build.zig", "zig", []string{"build", "test"}},
+		{"dune-project", "dune", []string{"runtest"}},
+	} {
+		path, pathErr := rootMarkerPath(abs, tc.file)
+		if pathErr != nil {
+			return nil, pathErr
+		}
+		if info, statErr := os.Lstat(path); statErr == nil && info.Mode().IsRegular() {
+			return choose(tc.file, tc.command, tc.args...)
+		} else if statErr != nil && !os.IsNotExist(statErr) {
+			return nil, fmt.Errorf("inspect check marker %q: %w", tc.file, statErr)
+		}
+	}
+	packagePath, err := rootMarkerPath(abs, "package.json")
+	if err != nil {
+		return nil, err
+	}
+	if info, statErr := os.Lstat(packagePath); statErr == nil && info.Mode().IsRegular() {
+		data, readErr := os.ReadFile(packagePath)
+		if readErr != nil {
+			return nil, fmt.Errorf("read package.json: %w", readErr)
+		}
+		var manifest struct {
+			Scripts map[string]json.RawMessage `json:"scripts"`
+		}
+		if err := json.Unmarshal(data, &manifest); err != nil {
+			return nil, fmt.Errorf("parse package.json: %w", err)
+		}
+		var script string
+		if raw := manifest.Scripts["test"]; len(raw) > 0 {
+			_ = json.Unmarshal(raw, &script)
+		}
+		normalized := strings.ToLower(strings.TrimSpace(script))
+		if normalized != "" && !strings.Contains(normalized, "error: no test specified") {
+			manager, args := "npm", []string{"test"}
+			for _, lock := range []struct{ file, command string }{{"pnpm-lock.yaml", "pnpm"}, {"yarn.lock", "yarn"}} {
+				lockPath, pathErr := rootMarkerPath(abs, lock.file)
+				if pathErr != nil {
+					return nil, pathErr
+				}
+				if lockInfo, lockErr := os.Lstat(lockPath); lockErr == nil && lockInfo.Mode().IsRegular() {
+					manager = lock.command
+					break
+				} else if lockErr != nil && !os.IsNotExist(lockErr) {
+					return nil, fmt.Errorf("inspect package manager lockfile %q: %w", lock.file, lockErr)
+				}
+			}
+			return choose("package.json", manager, args...)
+		}
+	} else if statErr != nil && !os.IsNotExist(statErr) {
+		return nil, fmt.Errorf("inspect check marker %q: %w", "package.json", statErr)
+	}
+	for _, file := range []string{"Makefile", "GNUmakefile"} {
+		path, pathErr := rootMarkerPath(abs, file)
+		if pathErr != nil {
+			return nil, pathErr
+		}
+		info, statErr := os.Lstat(path)
+		if os.IsNotExist(statErr) {
+			continue
+		}
+		if statErr != nil {
+			return nil, fmt.Errorf("inspect check marker %q: %w", file, statErr)
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		data, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return nil, fmt.Errorf("read %s: %w", file, readErr)
+		}
+		if hasMakeTestTarget(string(data)) {
+			return choose(file, "make", "test")
+		}
+	}
+	return nil, nil
+}
+
+func hasMakeTestTarget(contents string) bool {
+	for _, line := range strings.Split(contents, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "test:") {
+			return true
+		}
+		if strings.HasPrefix(line, "test ") && strings.Contains(line, ":") {
+			return true
+		}
+	}
+	return false
+}
+
+// DetectPackageOutputDirectory returns the one conventional artifact directory
+// for a root-level ecosystem marker without requiring its build tool to exist.
+func DetectPackageOutputDirectory(root string) (marker, directory string, err error) {
+	if root == "" {
+		root = "."
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return "", "", fmt.Errorf("resolve project root: %w", err)
+	}
+	for _, candidate := range []struct{ marker, directory string }{
+		{"build.zig", "zig-out/bin"},
+		{"Cargo.toml", "target/release"},
+		{"package.json", "dist"},
+		{"go.mod", "bin"},
+		{"dune-project", "bin"},
+		{"Makefile", "bin"},
+		{"GNUmakefile", "bin"},
+	} {
+		path, pathErr := rootMarkerPath(abs, candidate.marker)
+		if pathErr != nil {
+			return "", "", pathErr
+		}
+		info, statErr := os.Lstat(path)
+		if statErr == nil && info.Mode().IsRegular() {
+			return candidate.marker, candidate.directory, nil
+		}
+		if statErr != nil && !os.IsNotExist(statErr) {
+			return "", "", fmt.Errorf("inspect package marker %q: %w", candidate.marker, statErr)
+		}
+	}
+	return "", "", nil
+}

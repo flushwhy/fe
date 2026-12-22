@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/flushwhy/fe/internal/build"
 	"github.com/flushwhy/fe/internal/ui"
 	"github.com/spf13/cobra"
 )
@@ -21,6 +23,10 @@ var checkCmd = &cobra.Command{
   C/C++:      clang-tidy (requires compile_commands.json)
   Python:     ruff check .
   JavaScript: eslint .
+
+When .fe.yaml has no check.command, Fe detects a root test command from
+Go, Cargo, Zig, Dune, package.json, or a Makefile test target. Use --dry-run
+--json to inspect the selected command without executing it.
 
 If a supported language is found but its analyzer is missing, the command prints
 what to install to enable that check. The command fails if an analyzer finds
@@ -38,9 +44,36 @@ type checkTask struct {
 
 func init() {
 	rootCmd.AddCommand(checkCmd)
+	checkCmd.Flags().Bool("dry-run", false, "show the selected check command without executing it")
+	checkCmd.Flags().Bool("json", false, "emit a machine-readable check plan (requires --dry-run)")
 }
 
 func runCheck(cmd *cobra.Command, args []string) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	jsonOutput, _ := cmd.Flags().GetBool("json")
+	if jsonOutput && !dryRun {
+		return fmt.Errorf("--json currently describes a non-executing plan; combine it with --dry-run")
+	}
+	if len(args) == 0 {
+		cfg, err := loadProjectConfig()
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(cfg.Check.Command) != "" {
+			return runProjectCheck(cmd, "config", "", cfg.Check.Command, cfg.Check.Args, dryRun, jsonOutput)
+		}
+		detected, detectErr := build.DetectCheckCommand(".")
+		if detectErr != nil {
+			return detectErr
+		}
+		if detected != nil {
+			return runProjectCheck(cmd, "detected", detected.File, detected.Command, detected.Args, dryRun, jsonOutput)
+		}
+	}
+	if jsonOutput {
+		return fmt.Errorf("--json is available when a project check command is configured or detected")
+	}
+
 	root := "."
 	if len(args) == 1 {
 		root = args[0]
@@ -82,6 +115,35 @@ func runCheck(cmd *cobra.Command, args []string) error {
 			Details: failures,
 			Hint:    "run the failed analyzer directly to inspect its diagnostics, then fix the reported source issues",
 		}
+	}
+	return nil
+}
+
+func runProjectCheck(cmd *cobra.Command, source, marker, command string, args []string, dryRun, jsonOutput bool) error {
+	if _, err := exec.LookPath(command); err != nil {
+		return fmt.Errorf("check command %q is not available on PATH; install it or add it to PATH", command)
+	}
+	argv := append([]string{command}, args...)
+	commandText := strings.Join(argv, " ")
+	message := fmt.Sprintf("Detected %s -> %s", marker, commandText)
+	if source == "config" {
+		message = fmt.Sprintf("Configured check -> %s", commandText)
+	}
+	if jsonOutput {
+		fmt.Fprintln(cmd.ErrOrStderr(), message)
+		encoder := json.NewEncoder(cmd.OutOrStdout())
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(map[string]any{"dry_run": true, "check_source": source, "detected_command": commandText})
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), message)
+	if dryRun {
+		return nil
+	}
+	process := exec.CommandContext(cmd.Context(), command, args...)
+	process.Dir = "."
+	process.Stdout, process.Stderr = cmd.OutOrStdout(), cmd.ErrOrStderr()
+	if err := process.Run(); err != nil {
+		return &ui.CommandError{Message: "project check failed", Cause: err, Hint: "review the test output and verify the detected test command is correct"}
 	}
 	return nil
 }

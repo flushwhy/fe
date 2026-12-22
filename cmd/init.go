@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/flushwhy/fe/internal/build"
 	projectinspect "github.com/flushwhy/fe/internal/inspect"
 	"github.com/flushwhy/fe/internal/scaffold"
 	"github.com/flushwhy/fe/internal/tty"
@@ -31,7 +34,10 @@ Examples:
   fe init zig --name mytool
   fe init go --name myapp --module github.com/you/myapp
   fe init --template cpp-raylib-xmake --name mygame
+  fe init --detect --dry-run
+  fe init --detect --force
 
+--detect writes a minimal, pinned .fe.yaml from root build/test markers.
 Named templates are downloaded from https://github.com/flushwhy/fe-templates and cached locally.
 List available templates with: fe template list
 Refresh a cached template with: fe template update <template-id>
@@ -40,6 +46,13 @@ Run fe init with no arguments in a terminal for an interactive setup.`, supporte
 	Args: func(cmd *cobra.Command, args []string) error {
 		templateID, _ := cmd.Flags().GetString("template")
 		fromExisting, _ := cmd.Flags().GetBool("from-existing")
+		detect, _ := cmd.Flags().GetBool("detect")
+		if detect {
+			if len(args) > 0 || templateID != "" || fromExisting {
+				return fmt.Errorf("--detect cannot be combined with a language, --template, or --from-existing")
+			}
+			return nil
+		}
 		if fromExisting {
 			if len(args) > 0 {
 				return fmt.Errorf("--from-existing does not accept a language or template")
@@ -59,6 +72,24 @@ Run fe init with no arguments in a terminal for an interactive setup.`, supporte
 	},
 	RunE: func(cmd *cobra.Command, args []string) error {
 		fromExisting, _ := cmd.Flags().GetBool("from-existing")
+		detect, _ := cmd.Flags().GetBool("detect")
+		if detect {
+			force, _ := cmd.Flags().GetBool("force")
+			dryRun, _ := cmd.Flags().GetBool("dry-run")
+			content, err := detectedProjectConfig(".")
+			if err != nil {
+				return err
+			}
+			if dryRun {
+				_, err = fmt.Fprint(cmd.OutOrStdout(), content)
+				return err
+			}
+			if err := writeDetectedProjectConfig(".fe.yaml", content, force); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "Created pinned .fe.yaml from root project detection.")
+			return nil
+		}
 		if fromExisting {
 			force, _ := cmd.Flags().GetBool("force")
 			path := ".fe.yaml"
@@ -142,7 +173,68 @@ func init() {
 	initCmd.Flags().String("module", "", "Go module path (go only, e.g. github.com/you/myapp)")
 	initCmd.Flags().String("template", "", "named template ID from flushwhy/fe-templates")
 	initCmd.Flags().Bool("from-existing", false, "create a starter .fe.yaml for the current project")
-	initCmd.Flags().Bool("force", false, "overwrite an existing .fe.yaml when using --from-existing")
+	initCmd.Flags().Bool("force", false, "overwrite an existing .fe.yaml when using --from-existing or --detect")
+	initCmd.Flags().Bool("detect", false, "detect root build and test commands and generate a pinned .fe.yaml")
+	initCmd.Flags().Bool("dry-run", false, "print generated .fe.yaml without writing it (with --detect)")
+}
+
+func writeDetectedProjectConfig(path, content string, force bool) error {
+	if info, err := os.Lstat(path); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			return fmt.Errorf("%s exists but is not a regular file; refusing to replace it", path)
+		}
+		if !force {
+			return fmt.Errorf("%s already exists; use --force to overwrite it", path)
+		}
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("inspect %s: %w", path, err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
+}
+
+func detectedProjectConfig(root string) (string, error) {
+	buildDetection, err := build.DetectBuildCommand(root)
+	if err != nil {
+		return "", err
+	}
+	if buildDetection == nil {
+		return "", fmt.Errorf("no supported root build marker detected; cannot generate pinned build config")
+	}
+	checkDetection, err := build.DetectCheckCommand(root)
+	if err != nil {
+		return "", err
+	}
+	absRoot, absErr := filepath.Abs(root)
+	if absErr != nil {
+		return "", fmt.Errorf("resolve project root: %w", absErr)
+	}
+	name := filepath.Base(absRoot)
+	gitRemote := exec.Command("git", "remote", "get-url", "origin")
+	gitRemote.Dir = absRoot
+	if remote, remoteErr := gitRemote.Output(); remoteErr == nil {
+		value := strings.TrimSpace(string(remote))
+		value = strings.TrimSuffix(value, ".git")
+		if slash := strings.LastIndexAny(value, "/:"); slash >= 0 && slash+1 < len(value) {
+			name = value[slash+1:]
+		}
+	}
+	buildArgs := append([]string{buildDetection.Command}, buildDetection.Args...)
+	var out strings.Builder
+	fmt.Fprintf(&out, "project:\n  name: %s\n\nbuild:\n  targets:\n    - name: detected-build\n      cmd: %s\n", strconv.Quote(name), strconv.Quote(strings.Join(buildArgs, " ")))
+	if checkDetection != nil {
+		fmt.Fprintf(&out, "\ncheck:\n  command: %s\n  args:\n", strconv.Quote(checkDetection.Command))
+		if len(checkDetection.Args) == 0 {
+			out.WriteString("    []\n")
+		} else {
+			for _, arg := range checkDetection.Args {
+				fmt.Fprintf(&out, "    - %s\n", strconv.Quote(arg))
+			}
+		}
+	}
+	return out.String(), nil
 }
 
 func supportedLangs() string {
