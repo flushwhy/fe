@@ -229,6 +229,7 @@ func stagePackageInputs(root string, inputs []string) (string, error) {
 		if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
 			return cleanup(err)
 		}
+		// #nosec G304 -- path was validated as local and contained before this file operation.
 		in, openErr := os.Open(source)
 		if openErr != nil {
 			return cleanup(openErr)
@@ -238,6 +239,7 @@ func stagePackageInputs(root string, inputs []string) (string, error) {
 			_ = in.Close()
 			return cleanup(fmt.Errorf("package input %q changed while opening", input))
 		}
+		// #nosec G304 -- path was validated as local and contained before this file operation.
 		out, createErr := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if createErr != nil {
 			_ = in.Close()

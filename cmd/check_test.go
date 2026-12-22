@@ -89,7 +89,7 @@ func TestRunProjectCheckJSONReportsDetectedAndConfiguredSources(t *testing.T) {
 	for _, tc := range []struct{ source, marker string }{{"detected", "go.mod"}, {"config", ""}} {
 		t.Run(tc.source, func(t *testing.T) {
 			bin := t.TempDir()
-			if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+			if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nexit 0\n"), 0o500); err != nil {
 				t.Fatal(err)
 			}
 			t.Setenv("PATH", bin)
@@ -124,7 +124,7 @@ func TestCheckUsesExplicitConfigInsteadOfAutoDetection(t *testing.T) {
 	if err := os.Mkdir(bin, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nexit 0\n"), 0o500); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)

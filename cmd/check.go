@@ -152,6 +152,7 @@ func runProjectCheck(cmd *cobra.Command, source, marker, command string, args []
 	if source == "detected" {
 		runErr = runDetectedProjectCheck(cmd.Context(), command, cmd.OutOrStdout(), cmd.ErrOrStderr())
 	} else {
+		// #nosec G204 -- this executable is explicitly configured by the project owner and is passed as argv without a shell.
 		process := exec.CommandContext(cmd.Context(), command, args...)
 		process.Dir = "."
 		process.Stdout, process.Stderr = cmd.OutOrStdout(), cmd.ErrOrStderr()

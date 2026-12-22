@@ -112,7 +112,7 @@ func TestInitDetectDryRunPrintsPinnedConfigWithoutWriting(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tool := range []string{"go"} {
-		if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\nexit 0\n"), 0o500); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -149,6 +149,7 @@ func TestWriteDetectedProjectConfigProtectsExistingFiles(t *testing.T) {
 	if err := writeDetectedProjectConfig(path, "project:\n  name: demo\n", false); err == nil {
 		t.Fatal("expected overwrite refusal")
 	}
+	// #nosec G304 -- path is rooted in t.TempDir and validated by mustInitTestPath.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -181,6 +182,7 @@ func TestWriteDetectedProjectConfigRejectsSymlink(t *testing.T) {
 	if err := writeDetectedProjectConfig(link, "project:\n  name: demo\n", true); err == nil {
 		t.Fatal("expected symlink refusal")
 	}
+	// #nosec G304 -- target is rooted in t.TempDir and validated by mustInitTestPath.
 	data, err := os.ReadFile(target)
 	if err != nil {
 		t.Fatal(err)
