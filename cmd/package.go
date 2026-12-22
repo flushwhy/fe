@@ -222,7 +222,10 @@ func stagePackageInputs(root string, inputs []string) (string, error) {
 		if !info.Mode().IsRegular() {
 			return cleanup(fmt.Errorf("package input %q is not a regular file", input))
 		}
-		destination := filepath.Join(staging, clean)
+		destination, destinationErr := containedPackagePath(staging, clean)
+		if destinationErr != nil {
+			return cleanup(fmt.Errorf("validate package staging path %q: %w", input, destinationErr))
+		}
 		if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
 			return cleanup(err)
 		}

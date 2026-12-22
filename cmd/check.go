@@ -1,9 +1,11 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -120,6 +122,13 @@ func runCheck(cmd *cobra.Command, args []string) error {
 }
 
 func runProjectCheck(cmd *cobra.Command, source, marker, command string, args []string, dryRun, jsonOutput bool) error {
+	if source == "detected" {
+		var ok bool
+		command, args, ok = detectedCheckInvocation(command)
+		if !ok {
+			return fmt.Errorf("unsupported detected check tool %q", command)
+		}
+	}
 	if _, err := exec.LookPath(command); err != nil {
 		return fmt.Errorf("check command %q is not available on PATH; install it or add it to PATH", command)
 	}
@@ -139,13 +148,73 @@ func runProjectCheck(cmd *cobra.Command, source, marker, command string, args []
 	if dryRun {
 		return nil
 	}
-	process := exec.CommandContext(cmd.Context(), command, args...)
-	process.Dir = "."
-	process.Stdout, process.Stderr = cmd.OutOrStdout(), cmd.ErrOrStderr()
-	if err := process.Run(); err != nil {
-		return &ui.CommandError{Message: "project check failed", Cause: err, Hint: "review the test output and verify the detected test command is correct"}
+	var runErr error
+	if source == "detected" {
+		runErr = runDetectedProjectCheck(cmd.Context(), command, cmd.OutOrStdout(), cmd.ErrOrStderr())
+	} else {
+		process := exec.CommandContext(cmd.Context(), command, args...)
+		process.Dir = "."
+		process.Stdout, process.Stderr = cmd.OutOrStdout(), cmd.ErrOrStderr()
+		runErr = process.Run()
+	}
+	if runErr != nil {
+		return &ui.CommandError{Message: "project check failed", Cause: runErr, Hint: "review the test output and verify the detected test command is correct"}
 	}
 	return nil
+}
+
+// runDetectedProjectCheck mirrors the explicit tool dispatch used by doctor:
+// every detected executable and argument is a source-code literal.
+func runDetectedProjectCheck(ctx context.Context, tool string, stdout, stderr io.Writer) error {
+	var process *exec.Cmd
+	switch tool {
+	case "go":
+		process = exec.CommandContext(ctx, "go", "test", "./...")
+	case "cargo":
+		process = exec.CommandContext(ctx, "cargo", "test")
+	case "zig":
+		process = exec.CommandContext(ctx, "zig", "build", "test")
+	case "dune":
+		process = exec.CommandContext(ctx, "dune", "runtest")
+	case "npm":
+		process = exec.CommandContext(ctx, "npm", "test")
+	case "pnpm":
+		process = exec.CommandContext(ctx, "pnpm", "test")
+	case "yarn":
+		process = exec.CommandContext(ctx, "yarn", "test")
+	case "make":
+		process = exec.CommandContext(ctx, "make", "test")
+	default:
+		return fmt.Errorf("unsupported detected check tool %q", tool)
+	}
+	process.Dir = "."
+	process.Stdout, process.Stderr = stdout, stderr
+	return process.Run()
+}
+
+// detectedCheckInvocation maps detected tools to literal executables and fixed
+// arguments. Configured commands remain user-controlled in runProjectCheck.
+func detectedCheckInvocation(tool string) (string, []string, bool) {
+	switch tool {
+	case "go":
+		return "go", []string{"test", "./..."}, true
+	case "cargo":
+		return "cargo", []string{"test"}, true
+	case "zig":
+		return "zig", []string{"build", "test"}, true
+	case "dune":
+		return "dune", []string{"runtest"}, true
+	case "npm":
+		return "npm", []string{"test"}, true
+	case "pnpm":
+		return "pnpm", []string{"test"}, true
+	case "yarn":
+		return "yarn", []string{"test"}, true
+	case "make":
+		return "make", []string{"test"}, true
+	default:
+		return "", nil, false
+	}
 }
 
 func analyzerFailureDetail(name string, err error) string {

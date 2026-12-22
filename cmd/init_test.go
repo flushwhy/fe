@@ -112,7 +112,7 @@ func TestInitDetectDryRunPrintsPinnedConfigWithoutWriting(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tool := range []string{"go"} {
-		if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		if err := os.WriteFile(filepath.Join(bin, tool), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -141,7 +141,8 @@ func TestInitDetectDryRunPrintsPinnedConfigWithoutWriting(t *testing.T) {
 }
 
 func TestWriteDetectedProjectConfigProtectsExistingFiles(t *testing.T) {
-	path := filepath.Join(t.TempDir(), ".fe.yaml")
+	root := t.TempDir()
+	path := mustInitTestPath(t, root, ".fe.yaml")
 	if err := os.WriteFile(path, []byte("original: true\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -169,11 +170,11 @@ func TestWriteDetectedProjectConfigProtectsExistingFiles(t *testing.T) {
 
 func TestWriteDetectedProjectConfigRejectsSymlink(t *testing.T) {
 	root := t.TempDir()
-	target := filepath.Join(root, "target.yaml")
+	target := mustInitTestPath(t, root, "target.yaml")
 	if err := os.WriteFile(target, []byte("original: true\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	link := filepath.Join(root, ".fe.yaml")
+	link := mustInitTestPath(t, root, ".fe.yaml")
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
@@ -187,4 +188,22 @@ func TestWriteDetectedProjectConfigRejectsSymlink(t *testing.T) {
 	if string(data) != "original: true\n" {
 		t.Fatalf("symlink target changed: %q", data)
 	}
+}
+
+func mustInitTestPath(t *testing.T, root, relative string) string {
+	t.Helper()
+	clean := filepath.Clean(relative)
+	if !filepath.IsLocal(clean) {
+		t.Fatalf("test path %q is not local", relative)
+	}
+	base, err := filepath.Abs(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := filepath.Join(base, clean)
+	rel, err := filepath.Rel(base, full)
+	if err != nil || rel != clean {
+		t.Fatalf("test path %q escapes temp root", relative)
+	}
+	return full
 }

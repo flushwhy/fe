@@ -89,7 +89,7 @@ func TestRunProjectCheckJSONReportsDetectedAndConfiguredSources(t *testing.T) {
 	for _, tc := range []struct{ source, marker string }{{"detected", "go.mod"}, {"config", ""}} {
 		t.Run(tc.source, func(t *testing.T) {
 			bin := t.TempDir()
-			if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+			if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
 				t.Fatal(err)
 			}
 			t.Setenv("PATH", bin)
@@ -124,7 +124,7 @@ func TestCheckUsesExplicitConfigInsteadOfAutoDetection(t *testing.T) {
 	if err := os.Mkdir(bin, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
@@ -157,5 +157,30 @@ func TestCheckUsesExplicitConfigInsteadOfAutoDetection(t *testing.T) {
 	}
 	if got["check_source"] != "config" || got["detected_command"] != "go version" {
 		t.Fatalf("configured check was not preserved: %#v", got)
+	}
+}
+
+func TestDetectedCheckInvocationUsesExplicitAllowlist(t *testing.T) {
+	tests := []struct {
+		tool string
+		want string
+	}{
+		{"go", "go test ./..."},
+		{"cargo", "cargo test"},
+		{"zig", "zig build test"},
+		{"dune", "dune runtest"},
+		{"npm", "npm test"},
+		{"pnpm", "pnpm test"},
+		{"yarn", "yarn test"},
+		{"make", "make test"},
+	}
+	for _, tc := range tests {
+		command, args, ok := detectedCheckInvocation(tc.tool)
+		if !ok || strings.Join(append([]string{command}, args...), " ") != tc.want {
+			t.Errorf("detectedCheckInvocation(%q) = %q %v, %v; want %q", tc.tool, command, args, ok, tc.want)
+		}
+	}
+	if _, _, ok := detectedCheckInvocation("sh -c 'echo unsafe'"); ok {
+		t.Fatal("unexpected command accepted by detected-tool allowlist")
 	}
 }
