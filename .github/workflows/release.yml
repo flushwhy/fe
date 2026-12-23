@@ -215,11 +215,39 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  windows-archive:
+    needs: [validate-release, binaries]
+    name: Package Windows amd64 ZIP for Scoop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: binaries
+          path: dist
+
+      - name: Create Scoop-compatible Windows archive
+        run: |
+          set -euo pipefail
+          test -f dist/fe-windows-amd64.exe
+          mkdir -p dist/scoop
+          cp dist/fe-windows-amd64.exe dist/scoop/fe.exe
+          (cd dist/scoop && zip -q ../fe-windows-amd64.zip fe.exe)
+          rm -rf dist/scoop
+          unzip -l dist/fe-windows-amd64.zip
+          test "$(unzip -Z1 dist/fe-windows-amd64.zip)" = "fe.exe"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-archive
+          path: dist/fe-windows-amd64.zip
+          if-no-files-found: error
+          retention-days: 1
+
   github-release:
     permissions:
       contents: write
     name: Publish GitHub Release assets
-    needs: [validate-release, binaries, riscv-binary, deb-packages, windows-installer]
+    needs: [validate-release, binaries, riscv-binary, deb-packages, windows-installer, windows-archive]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -230,9 +258,9 @@ jobs:
       - name: Verify and checksum release assets
         run: |
           ls -lah dist
-          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 14
+          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 15
           find dist -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > dist/SHA256SUMS
-          test "$(wc -l < dist/SHA256SUMS)" -eq 14
+          test "$(wc -l < dist/SHA256SUMS)" -eq 15
           cat dist/SHA256SUMS
 
       - name: Create release and upload binaries
@@ -342,6 +370,79 @@ jobs:
         env:
           CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
         run: choco push (Get-ChildItem "fe.*.nupkg" | Select-Object -First 1 -ExpandProperty FullName) --source https://push.chocolatey.org/ --api-key "$env:CHOCOLATEY_API_KEY"
+
+  scoop:
+    needs: [validate-release, windows-archive, github-release]
+    name: Generate and publish Scoop manifest
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
+      HAS_SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.validate-release.outputs.commit }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows-archive
+          path: dist
+
+      - name: Generate Scoop manifest from release archive
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#fe-v}"
+          version="${version#v}"
+          archive="dist/fe-windows-amd64.zip"
+          test -f "$archive"
+          hash="$(sha256sum "$archive" | cut -d' ' -f1)"
+          release_url="https://github.com/flushwhy/fe/releases/download/${RELEASE_TAG}/fe-windows-amd64.zip"
+          export VERSION="$version" RELEASE_URL="$release_url" ARCHIVE_SHA256="$hash"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          template = Path("packaging/scoop/fe.json").read_text(encoding="utf-8")
+          for marker, value in {
+              "__VERSION__": os.environ["VERSION"],
+              "__URL__": os.environ["RELEASE_URL"],
+              "__SHA256__": os.environ["ARCHIVE_SHA256"],
+          }.items():
+              template = template.replace(marker, value)
+          manifest = json.loads(template)
+          Path("dist/fe.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          PY
+          python3 -m json.tool dist/fe.json >/dev/null
+          cat dist/fe.json
+
+      - name: Clone Scoop bucket
+        if: env.HAS_SCOOP_BUCKET_TOKEN == 'true' && github.repository == 'flushwhy/fe'
+        env:
+          SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone https://github.com/flushwhy/scoop-bucket.git scoop-bucket
+          if ! git -C scoop-bucket rev-parse --verify HEAD >/dev/null 2>&1; then
+            git -C scoop-bucket switch --orphan main
+          fi
+          git -C scoop-bucket remote set-url origin "https://x-access-token:${SCOOP_BUCKET_TOKEN}@github.com/flushwhy/scoop-bucket.git"
+
+      - name: Publish manifest to Scoop bucket
+        if: env.HAS_SCOOP_BUCKET_TOKEN == 'true' && github.repository == 'flushwhy/fe'
+        working-directory: scoop-bucket
+        run: |
+          set -euo pipefail
+          mkdir -p bucket
+          cp ../dist/fe.json bucket/fe.json
+          if [ -z "$(git status --porcelain -- bucket/fe.json)" ]; then
+            echo "Scoop manifest is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket/fe.json
+          git commit -m "chore: update Fe to ${RELEASE_TAG}"
+          git push
 
   # Dogfood Fe's own release pipeline to publish the Fe CLI binaries.
   itchio:
