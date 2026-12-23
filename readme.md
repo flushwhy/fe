@@ -30,6 +30,13 @@ Use the signed/portable release assets from the [GitHub releases page](https://g
 choco install fe
 ```
 
+Scoop is also supported through the Fe bucket:
+
+```powershell
+scoop bucket add flushwhy https://github.com/flushwhy/scoop-bucket
+scoop install fe
+```
+
 ### RPM-based Linux
 
 On Fedora, RHEL, openSUSE, and compatible distributions, install the matching RPM release asset:

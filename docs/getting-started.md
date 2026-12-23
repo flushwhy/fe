@@ -18,6 +18,13 @@ If the Fe package is available from your configured Chocolatey source, you can a
 choco install fe
 ```
 
+Or install Fe with Scoop:
+
+```powershell
+scoop bucket add flushwhy https://github.com/flushwhy/scoop-bucket
+scoop install fe
+```
+
 ### macOS
 
 Homebrew:
