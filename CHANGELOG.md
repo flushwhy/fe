@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file. (after 0.0.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/en/2.0.0/).
 
+## [0.10.0](https://github.com/flushwhy/fe/compare/v0.9.0...v0.10.0) (2026-12-23)
+
+
+### Features
+
+* add publishing adapters and self-healing checks ([#251](https://github.com/flushwhy/fe/issues/251)) ([fc2945b](https://github.com/flushwhy/fe/commit/fc2945b6a06f134df16f219c32465c969591b2b6))
+* add xmake, luals, hooks, PATH plugins, and v1 polish ([#252](https://github.com/flushwhy/fe/issues/252)) ([94c9e0a](https://github.com/flushwhy/fe/commit/94c9e0ae6c486f6ad6973a648e22a0b23e682207))
+* add zero-config check, init, and package detection ([#270](https://github.com/flushwhy/fe/issues/270)) ([13a7af0](https://github.com/flushwhy/fe/commit/13a7af0d8d9ce952e3031e74eea392143c170e58))
+* complete v1 build and config foundation ([#250](https://github.com/flushwhy/fe/issues/250)) ([7fd4b41](https://github.com/flushwhy/fe/commit/7fd4b41cdb15676dad6c9d10d2d3a43e10edce83))
+* **docs:** add VitePress command docs and Algolia DocSearch ([#272](https://github.com/flushwhy/fe/issues/272)) ([4d76d66](https://github.com/flushwhy/fe/commit/4d76d662ef62d478a1b4b5dc0ce0d4a633e2c3f6))
+* expose machine-readable project status ([#225](https://github.com/flushwhy/fe/issues/225)) ([741cdbb](https://github.com/flushwhy/fe/commit/741cdbbbaf3d7e48801be7b910fef55c7d3a54e6))
+* polish CLI diagnostics and smart build workflows ([#255](https://github.com/flushwhy/fe/issues/255)) ([152e59c](https://github.com/flushwhy/fe/commit/152e59c892d24fb4034bf6e7f82ed8013deec6c8))
+* publish signed TUF update repositories from build artifacts ([#241](https://github.com/flushwhy/fe/issues/241)) ([a11da24](https://github.com/flushwhy/fe/commit/a11da2474d4e8054a5f4cbc21acf8c1cd7950750))
+* **release:** add Scoop packaging and bucket publish job ([#273](https://github.com/flushwhy/fe/issues/273)) ([1ebd7e8](https://github.com/flushwhy/fe/commit/1ebd7e8340e522ec4b327e992afc0165d9e15370))
+
+
+### Bug Fixes
+
+* **chocolatey:** clean up package metadata and uninstall ([#249](https://github.com/flushwhy/fe/issues/249)) ([58dab50](https://github.com/flushwhy/fe/commit/58dab506d53c2911ccf631398642ed5eaae34337))
+* **ci:** use go.mod toolchain in rolling release runners ([#237](https://github.com/flushwhy/fe/issues/237)) ([d2b7408](https://github.com/flushwhy/fe/commit/d2b7408c33603f5aa09db471c7bf955e3a421eab))
+* emit JSON error envelope for early release failures ([#266](https://github.com/flushwhy/fe/issues/266)) ([074caea](https://github.com/flushwhy/fe/commit/074caeac501dd613c8d09ceb22f3a181db724793))
+* harden detected checks and package paths ([#271](https://github.com/flushwhy/fe/issues/271)) ([2f11f3b](https://github.com/flushwhy/fe/commit/2f11f3b61d867660f26215e53dfaf03d20b583a1))
+* repair release builds and add Windows installer ([#243](https://github.com/flushwhy/fe/issues/243)) ([957fbfa](https://github.com/flushwhy/fe/commit/957fbfaffc474023f6ad6936cea6055f5d566532))
+* **security:** harden command allowlist and path validation ([#268](https://github.com/flushwhy/fe/issues/268)) ([6b898df](https://github.com/flushwhy/fe/commit/6b898df99cf1d7cbc8331aed8907315dd1a7fcc1))
+* **security:** require Go 1.26.12 ([#234](https://github.com/flushwhy/fe/issues/234)) ([ded9a49](https://github.com/flushwhy/fe/commit/ded9a490344b3e2efc1cd331879fd30d65c7e375))
+
 ## [0.9.0](https://github.com/flushwhy/fe/compare/v0.8.0...v0.9.0) (2026-11-30)
 
 
